@@ -1,0 +1,8 @@
+name = "rs-timesheet-paper"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rimka-timesheet"
+database_id = "c368b3a9-b4e6-473f-b048-d7172be8d2c7"

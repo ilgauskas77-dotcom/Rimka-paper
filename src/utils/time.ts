@@ -1,0 +1,472 @@
+import {
+  DAY_KEYS,
+  DayEntry,
+  DayKey,
+  DaysMap,
+  DEFAULT_AGENCY,
+  DriverProfile,
+  TIME_REGEX,
+  WeeklyTimesheet,
+  createEmptyDay,
+} from '../types/timesheet';
+
+/**
+ * Parse a duration or clock string like "5:30", "05:30", "17:30", or "0:45" into minutes.
+ * Returns null when empty or invalid.
+ */
+export function parseTimeToMinutes(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const direct = trimmed.match(/^(\d{1,2}):([0-5]\d)$/);
+  if (direct) {
+    const hours = Number(direct[1]);
+    const minutes = Number(direct[2]);
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
+    return hours * 60 + minutes;
+  }
+  return null;
+}
+
+/**
+ * Restricts live typing in time inputs strictly to digits and ":" (or "." converted to ":").
+ */
+export function sanitizeTimeInput(raw: string): string {
+  const filtered = raw.replace(/[^0-9:.]/g, '');
+
+  let out = '';
+  let hasSep = false;
+  let digitsBefore = 0;
+  let digitsAfter = 0;
+
+  for (const ch of filtered) {
+    if (ch >= '0' && ch <= '9') {
+      if (!hasSep && digitsBefore < 4) {
+        out += ch;
+        digitsBefore += 1;
+      } else if (hasSep && digitsAfter < 2) {
+        out += ch;
+        digitsAfter += 1;
+      }
+    } else if ((ch === ':' || ch === '.') && !hasSep && digitsBefore > 0 && digitsBefore <= 2) {
+      out += ':';
+      hasSep = true;
+    }
+  }
+
+  return out.slice(0, 5);
+}
+
+/**
+ * Normalizes flexible numeric user input ("530", "05.30", "5:30", "1730") into "H:MM" format.
+ */
+export function normalizeTimeInput(raw: string): string {
+  const working = raw.replace(/[^0-9:.,;\s]/g, '').trim();
+  if (!working) return '';
+
+  const cleaned = working.replace(/[.,;\s]/g, ':');
+  if (!cleaned) return '';
+
+  let h: number | null = null;
+  let m: number | null = null;
+
+  if (/^\d{1,2}:\d{2}$/.test(cleaned)) {
+    const [hStr, mStr] = cleaned.split(':');
+    h = Number(hStr);
+    m = Number(mStr);
+  } else if (/^\d{1,4}$/.test(cleaned)) {
+    if (cleaned.length <= 2) {
+      const val = Number(cleaned);
+      if (val <= 23) {
+        h = val;
+        m = 0;
+      } else if (val <= 59) {
+        h = 0;
+        m = val;
+      }
+    } else {
+      const mPart = Number(cleaned.slice(-2));
+      const hPart = Number(cleaned.slice(0, -2));
+      if (mPart <= 59 && hPart <= 23) {
+        h = hPart;
+        m = mPart;
+      }
+    }
+  }
+
+  if (h === null || m === null || Number.isNaN(h) || Number.isNaN(m)) {
+    return TIME_REGEX.test(cleaned) ? cleaned : '';
+  }
+
+  h = Math.min(23, Math.max(0, h));
+  m = Math.min(59, Math.max(0, m));
+  return `${h}:${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Format total minutes into "H:MM" (e.g. 675 -> "11:15", 1500 -> "25:00", 360 -> "6:00").
+ */
+export function formatMinutes(totalMinutes: number | null, emptyValue = ''): string {
+  if (totalMinutes === null || Number.isNaN(totalMinutes) || totalMinutes < 0) {
+    return emptyValue;
+  }
+  const rounded = Math.round(totalMinutes);
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  return `${hours}:${String(mins).padStart(2, '0')}`;
+}
+
+/**
+ * Current local clock time formatted as "H:MM" for 1-tap "Now" entry.
+ */
+export function getCurrentTimeHHMM(refDate = new Date()): string {
+  return `${String(refDate.getHours()).padStart(2, '0')}:${String(refDate.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Current local date formatted as "DD/MM" for 1-tap wash log entry.
+ */
+export function getTodayDDMM(refDate = new Date()): string {
+  return `${String(refDate.getDate()).padStart(2, '0')}/${String(refDate.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the DayKey ('sun'..'sat') matching today's local day of week.
+ */
+export function getTodayDayKey(refDate = new Date()): DayKey {
+  return DAY_KEYS[refDate.getDay()] ?? 'mon';
+}
+
+/**
+ * Returns the previous DayKey within the Sun..Sat week, or null for Sunday.
+ */
+export function getPreviousDayKey(dayKey: DayKey): DayKey | null {
+  const idx = DAY_KEYS.indexOf(dayKey);
+  if (idx <= 0) return null;
+  return DAY_KEYS[idx - 1];
+}
+
+/**
+ * Gross duty time spent between startTime and finishTime (handles overnight shifts).
+ */
+export function calculateDutyMinutes(day: DayEntry): number | null {
+  const start = parseTimeToMinutes(day.startTime);
+  const finish = parseTimeToMinutes(day.finishTime);
+  if (start === null || finish === null) return null;
+  let diff = finish - start;
+  if (diff < 0) {
+    diff += 24 * 60;
+  }
+  return diff;
+}
+
+/**
+ * Net hours less break for Ace Recruitment timesheet.
+ */
+export function calculateNetMinutes(day: DayEntry): number | null {
+  const duty = calculateDutyMinutes(day);
+  if (duty === null) return null;
+  const brk = parseTimeToMinutes(day.breakTaken) ?? 0;
+  return Math.max(0, duty - brk);
+}
+
+export function isDayWorked(day: Pick<DayEntry, 'startTime' | 'finishTime' | 'route'>): boolean {
+  return Boolean(day.startTime.trim() || day.finishTime.trim() || day.route.trim());
+}
+
+export function applyDayDefaultsOnEdit(
+  current: DayEntry,
+  patch: Partial<DayEntry>,
+  profile: Pick<DriverProfile, 'defaultCustomer' | 'defaultBreak'>
+): Partial<DayEntry> {
+  const next = {...current, ...patch};
+  const wasWorked = isDayWorked(current);
+  const willBeWorked = isDayWorked(next);
+  if (wasWorked || !willBeWorked) {
+    return patch;
+  }
+  const enriched: Partial<DayEntry> = {...patch};
+  if (
+    patch.customerName === undefined &&
+    !current.customerName.trim() &&
+    profile.defaultCustomer.trim()
+  ) {
+    enriched.customerName = profile.defaultCustomer;
+  }
+  if (
+    patch.breakTaken === undefined &&
+    !current.breakTaken.trim() &&
+    profile.defaultBreak.trim()
+  ) {
+    enriched.breakTaken = profile.defaultBreak;
+  }
+  return enriched;
+}
+
+export interface WeeklyTotals {
+  totalNetMinutes: number;
+  totalDutyMinutes: number;
+  totalBreakMinutes: number;
+  totalPoaOnlyMinutes: number;
+  totalPoaMinutes: number;
+  workedDays: number;
+  nightOutsAce: number;
+  nightOutsBaarda: number;
+  mileageDelta: number | null;
+}
+
+export function calculateWeeklyTotals(
+  days: DaysMap,
+  includeBreaksInTotalPoa: boolean,
+  mileageStart = '',
+  mileageEnd = ''
+): WeeklyTotals {
+  let totalNetMinutes = 0;
+  let totalDutyMinutes = 0;
+  let totalBreakMinutes = 0;
+  let totalPoaOnlyMinutes = 0;
+  let workedDays = 0;
+  let nightOutsAce = 0;
+  let nightOutsBaarda = 0;
+
+  for (const key of DAY_KEYS) {
+    const day = days[key];
+    const duty = calculateDutyMinutes(day);
+    const net = calculateNetMinutes(day);
+    const brk = parseTimeToMinutes(day.breakTaken) ?? 0;
+    const poa = parseTimeToMinutes(day.poa) ?? 0;
+
+    if (duty !== null) {
+      totalDutyMinutes += duty;
+      workedDays += 1;
+    }
+    if (net !== null) {
+      totalNetMinutes += net;
+    }
+    totalBreakMinutes += brk;
+    totalPoaOnlyMinutes += poa;
+
+    if (day.nightOutAce === 'YES') nightOutsAce += 1;
+    if (day.nightOutBaarda === 'Y') nightOutsBaarda += 1;
+  }
+
+  const totalPoaMinutes = totalPoaOnlyMinutes + totalBreakMinutes;
+  void includeBreaksInTotalPoa;
+
+  const startNum = Number(mileageStart.replace(/[^\d.]/g, ''));
+  const endNum = Number(mileageEnd.replace(/[^\d.]/g, ''));
+  const hasStart = mileageStart.trim() !== '' && !Number.isNaN(startNum);
+  const hasEnd = mileageEnd.trim() !== '' && !Number.isNaN(endNum);
+  const mileageDelta = hasStart && hasEnd && endNum >= startNum ? endNum - startNum : null;
+
+  return {
+    totalNetMinutes: Math.min(10080, totalNetMinutes),
+    totalDutyMinutes: Math.min(10080, totalDutyMinutes),
+    totalBreakMinutes: Math.min(10080, totalBreakMinutes),
+    totalPoaOnlyMinutes: Math.min(10080, totalPoaOnlyMinutes),
+    totalPoaMinutes: Math.min(10080, totalPoaMinutes),
+    workedDays,
+    nightOutsAce,
+    nightOutsBaarda,
+    mileageDelta,
+  };
+}
+
+/**
+ * Returns the most recent Sunday in YYYY-MM-DD format (since Ace/Baarda weeks start on Sun).
+ */
+export function getCurrentWeekSundayISO(refDate = new Date()): string {
+  const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  const dayOfWeek = d.getDay(); // 0 = Sun
+  d.setDate(d.getDate() - dayOfWeek);
+  return toISODate(d);
+}
+
+export function toISODate(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function snapToSundayISO(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return getCurrentWeekSundayISO();
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() - dt.getDay());
+  return toISODate(dt);
+}
+
+export function addDaysToISO(iso: string, days: number): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : getCurrentWeekSundayISO();
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return toISODate(dt);
+}
+
+export function formatIsoToUKDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export function getDayDateDDMM(weekCommencingISO: string, dayKey: DayKey): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekCommencingISO)) return '';
+  const [y, m, d] = weekCommencingISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const sundayOffset = dt.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
+  const offset = DAY_KEYS.indexOf(dayKey);
+  dt.setDate(dt.getDate() - sundayOffset + offset);
+  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function buildEmptyDaysMap(weekCommencingISO: string): DaysMap {
+  return {
+    sun: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'sun')),
+    mon: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'mon')),
+    tue: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'tue')),
+    wed: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'wed')),
+    thu: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'thu')),
+    fri: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'fri')),
+    sat: createEmptyDay(getDayDateDDMM(weekCommencingISO, 'sat')),
+  };
+}
+
+export function createNewTimesheetId(): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `ts_${Date.now()}_${rand}`;
+}
+
+export function createBlankTimesheet(
+  ownerId: string,
+  profile: DriverProfile | null,
+  weekCommencing = getCurrentWeekSundayISO()
+): WeeklyTimesheet {
+  return {
+    id: createNewTimesheetId(),
+    ownerId,
+    weekCommencing,
+    status: 'draft',
+    employeeName: profile?.employeeName ?? '',
+    signatureName: profile?.signatureName ?? (profile?.employeeName?.toUpperCase() ?? ''),
+    signatureDataUrl: profile?.signatureDataUrl ?? '',
+    agencyName: profile?.agencyName || DEFAULT_AGENCY.agencyName,
+    agencyAddress: profile?.agencyAddress || DEFAULT_AGENCY.agencyAddress,
+    agencyTel: profile?.agencyTel || DEFAULT_AGENCY.agencyTel,
+    agencyFax: profile?.agencyFax || DEFAULT_AGENCY.agencyFax,
+    agencyEmail: profile?.agencyEmail || DEFAULT_AGENCY.agencyEmail,
+    vehicleReg: profile?.defaultVehicleReg ?? '',
+    mileageStart: '',
+    mileageEnd: '',
+    additionalNotes: '',
+    truckWashDate: '',
+    trailerWashDate: '',
+    trailerWashInternalDate: '',
+    includeBreaksInTotalPoa: true,
+    totalNetMinutes: 0,
+    totalDutyMinutes: 0,
+    totalPoaMinutes: 0,
+    days: buildEmptyDaysMap(weekCommencing),
+  };
+}
+
+/**
+ * Sample timesheet matching the exact Rimantas Stankevicius data from the user's attached photos.
+ * Triggered strictly via an explicit button click by the user.
+ */
+export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
+  const weekCommencing = '2026-11-29';
+  const days = buildEmptyDaysMap(weekCommencing);
+
+  days.thu = {
+    date: '03/12',
+    startTime: '5:30',
+    breakTaken: '0:45',
+    finishTime: '17:30',
+    nightOutAce: 'YES',
+    nightOutBaarda: 'Y',
+    customerExpenses: '',
+    customerName: 'BAARDA',
+    customerSignature: '',
+    otherComments: '',
+    poa: '2:00',
+    route: 'YARD - RB - AYLSFORD - TEYNHAM',
+    fridgeFront: '+1',
+    fridgeRear: '+1',
+    loadSecure: 'Y',
+    fuelAdblue: '',
+    baardaExpenses: '',
+  };
+
+  days.fri = {
+    date: '04/12',
+    startTime: '3:30',
+    breakTaken: '0:45',
+    finishTime: '18:00',
+    nightOutAce: 'YES',
+    nightOutBaarda: 'N',
+    customerExpenses: '',
+    customerName: 'BAARDA',
+    customerSignature: '',
+    otherComments: '',
+    poa: '2:30',
+    route: 'TEYNHAM - SHERBURN - DARLINGTON - YARD',
+    fridgeFront: '+10',
+    fridgeRear: '+3',
+    loadSecure: 'Y',
+    fuelAdblue: '',
+    baardaExpenses: '',
+  };
+
+  const totals = calculateWeeklyTotals(days, true, '105571', '106752');
+
+  return {
+    id: createNewTimesheetId(),
+    ownerId,
+    weekCommencing,
+    status: 'draft',
+    employeeName: 'Sample Driver',
+    signatureName: '',
+    ...DEFAULT_AGENCY,
+    vehicleReg: 'AB24 CDE',
+    mileageStart: '105571',
+    mileageEnd: '106752',
+    additionalNotes: '',
+    truckWashDate: '',
+    trailerWashDate: '',
+    trailerWashInternalDate: '',
+    includeBreaksInTotalPoa: true,
+    totalNetMinutes: totals.totalNetMinutes,
+    totalDutyMinutes: totals.totalDutyMinutes,
+    totalPoaMinutes: totals.totalPoaMinutes,
+    days,
+  };
+}
+
+export function calculateSheetProgress(sheet: WeeklyTimesheet): {
+  percent: number;
+  workedDays: number;
+  signed: boolean;
+} {
+  let score = 0;
+  if (sheet.employeeName.trim()) score += 15;
+  if (sheet.vehicleReg.trim()) score += 10;
+  if (sheet.mileageStart.trim()) score += 5;
+  if (sheet.mileageEnd.trim()) score += 5;
+
+  let workedDays = 0;
+  for (const key of DAY_KEYS) {
+    const d = sheet.days[key];
+    if (d.startTime.trim() && d.finishTime.trim()) workedDays += 1;
+  }
+  score += Math.min(5, workedDays) * 10;
+
+  const signed = Boolean(sheet.signatureDataUrl?.startsWith('data:image/png;base64,'));
+  if (signed) score += 15;
+
+  return {
+    percent: Math.min(100, Math.round(score)),
+    workedDays,
+    signed,
+  };
+}

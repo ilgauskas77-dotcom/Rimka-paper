@@ -1,0 +1,44 @@
+{
+  "name": "rs-timesheet-paper-desktop",
+  "version": "1.0.0",
+  "description": "RS Timesheet Paper Desktop Application (Windows / macOS / Linux)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "start:local": "RS_TIMESHEET_LOCAL=1 electron .",
+    "build:win": "electron-builder --win nsis",
+    "build:mac": "electron-builder --mac dmg",
+    "build:linux": "electron-builder --linux AppImage"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rstimesheet.paper",
+    "productName": "RS Timesheet Paper",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": ["nsis"],
+      "icon": "../public/pwa-512x512.png"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "icon": "../public/pwa-512x512.png"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "icon": "../public/pwa-512x512.png"
+    }
+  }
+}

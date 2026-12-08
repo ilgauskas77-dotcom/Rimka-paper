@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="paperGlow" cx="78%" cy="22%" r="55%">
+      <stop offset="0%" stop-color="#16A34A" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0E192B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#0E192B"/>
+  <rect width="512" height="512" rx="108" fill="url(#paperGlow)"/>
+  <!-- White rounded paper sheet with folded corner -->
+  <path d="M150 98 H318 L382 162 V388 C382 400.15 372.15 410 360 410 H150 C137.85 410 128 400.15 128 388 V120 C128 107.85 137.85 98 150 98 Z" fill="#FFFFFF"/>
+  <path d="M318 98 V146 C318 154.837 325.163 162 334 162 H382 L318 98 Z" fill="#E2E8F0"/>
+  <!-- Bold RS monogram -->
+  <text x="154" y="198" fill="#0E192B" font-family="system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif" font-size="86" font-weight="800" letter-spacing="-4">RS</text>
+  <!-- Clean horizontal lines -->
+  <line x1="160" y1="238" x2="344" y2="238" stroke="#64748B" stroke-width="10" stroke-linecap="round"/>
+  <line x1="160" y1="272" x2="344" y2="272" stroke="#64748B" stroke-width="10" stroke-linecap="round"/>
+  <line x1="160" y1="306" x2="310" y2="306" stroke="#94A3B8" stroke-width="10" stroke-linecap="round"/>
+  <line x1="160" y1="340" x2="276" y2="340" stroke="#94A3B8" stroke-width="10" stroke-linecap="round"/>
+  <!-- Emerald badge checkmark -->
+  <circle cx="370" cy="212" r="42" fill="#16A34A"/>
+  <path d="M350 212 L364 226 L392 196" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Minimalist signature wave + emerald & gold pen -->
+  <path d="M254 378 C272 364, 286 388, 314 374" stroke="#0E192B" stroke-width="7" stroke-linecap="round"/>
+  <path d="M314 374 L328 338 L350 356 Z" fill="#D97706"/>
+  <path d="M332 332 L382 268 C388 260, 400 260, 407 266 C414 273, 414 285, 407 293 L354 352 Z" fill="#15803D"/>
+</svg>
