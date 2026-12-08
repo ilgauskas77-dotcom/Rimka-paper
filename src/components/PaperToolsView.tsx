@@ -180,7 +180,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
 
   if (archiveOpen) {
     return (
-      <div className="h-full max-w-5xl mx-auto w-full flex flex-col gap-2.5 overflow-hidden">
+      <div className="h-[min(64dvh,calc(100dvh-13rem))] max-w-5xl mx-auto w-full flex flex-col gap-2.5 overflow-hidden">
         <div className="shrink-0 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-3 py-2">
           <button
             type="button"
@@ -211,8 +211,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   }
 
   return (
-    <div className="h-full max-w-3xl mx-auto w-full flex flex-col overflow-hidden">
-      <div className="flex-1 min-h-0 overflow-y-auto sheet-scroll space-y-2.5 pr-0.5 pb-2">
+    <div className="max-w-3xl mx-auto w-full space-y-2.5">
         {/* Card 1: Driver Details & Account */}
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <button
@@ -754,7 +753,6 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
             </div>
           )}
         </section>
-      </div>
 
       {showAccount && (
         <AccountModal

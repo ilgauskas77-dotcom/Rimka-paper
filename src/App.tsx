@@ -926,7 +926,7 @@ export default function App() {
         )}
 
         {dockPanel === 'tools' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-2xl h-[min(74dvh,calc(100dvh-8.75rem))] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 shadow-2xl flex flex-col overflow-hidden">
+          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-2xl max-h-[min(78dvh,calc(100dvh-8.75rem))] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 shadow-2xl flex flex-col overflow-hidden">
             <div className="shrink-0 px-3.5 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
@@ -952,7 +952,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-3">
+            <div className="min-h-0 overflow-y-auto sheet-scroll p-2.5 sm:p-3">
               <Suspense
                 fallback={
                   <div className="h-full w-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
