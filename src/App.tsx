@@ -72,7 +72,7 @@ const PaperHowToModal = lazy(() =>
   import('./components/PaperHowToModal').then((m) => ({default: m.PaperHowToModal}))
 );
 
-type DockPanel = 'sheet' | 'clear' | 'view' | 'tools' | 'pdf' | null;
+type DockPanel = 'week' | 'undo' | 'view' | 'tools' | 'pdf' | null;
 
 const MAX_UNDO_STEPS = 35;
 
@@ -205,7 +205,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   // One-handed bottom dock controls
-  const [formView, setFormView] = useState<PaperFormView>('ace');
+  const [formView, setFormView] = useState<PaperFormView>('both');
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
   const [pinchZoom, setPinchZoom] = useState<number>(1);
   const [fitScale, setFitScale] = useState<number>(1);
@@ -216,10 +216,9 @@ export default function App() {
     }
     return null;
   });
+  const [confirmClear, setConfirmClear] = useState(false);
   const [pdfExportScope, setPdfExportScope] = useState<PaperFormView>('both');
   const dockRef = useRef<HTMLDivElement | null>(null);
-  const undoHoldTimerRef = useRef<number | null>(null);
-  const undoHoldTriggeredRef = useRef(false);
 
   const [profile, setProfile] = useState<DriverProfile>(() => loadLocalProfile());
   const [timesheets, setTimesheets] = useState<WeeklyTimesheet[]>(() => loadLocalTimesheets());
@@ -269,6 +268,12 @@ export default function App() {
     }, 600);
     return () => window.clearTimeout(id);
   }, []);
+
+  useEffect(() => {
+    if (dockPanel !== 'undo') {
+      setConfirmClear(false);
+    }
+  }, [dockPanel]);
 
   // Close open bottom dock panel on outside tap or Escape (ignore nested dialog overlays)
   useEffect(() => {
@@ -771,6 +776,7 @@ export default function App() {
       },
       'discrete:clear'
     );
+    setConfirmClear(false);
     setDockPanel(null);
     showToast('Cleared days, notes & mileage');
   };
@@ -793,36 +799,6 @@ export default function App() {
       else if (pdfExportScope === 'baarda') m.exportBaardaPdf(activeSheet);
       else m.exportCombinedPdf(activeSheet);
       showToast('PDF downloaded to Files');
-    }
-  };
-
-  const cancelUndoHold = () => {
-    if (undoHoldTimerRef.current) {
-      window.clearTimeout(undoHoldTimerRef.current);
-      undoHoldTimerRef.current = null;
-    }
-  };
-
-  const handleUndoPointerDown = () => {
-    undoHoldTriggeredRef.current = false;
-    cancelUndoHold();
-    undoHoldTimerRef.current = window.setTimeout(() => {
-      undoHoldTriggeredRef.current = true;
-      setDockPanel('clear');
-    }, 450);
-  };
-
-  const handleUndoClick = () => {
-    cancelUndoHold();
-    if (undoHoldTriggeredRef.current) {
-      undoHoldTriggeredRef.current = false;
-      return;
-    }
-    if (undoStack.length > 0) {
-      setDockPanel(null);
-      handleUndo();
-    } else {
-      setDockPanel((p) => (p === 'clear' ? null : 'clear'));
     }
   };
 
@@ -855,17 +831,6 @@ export default function App() {
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCreateNewWeek}
-              title={COPY.newWeek}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="min-[380px]:hidden">New</span>
-              <span className="hidden min-[380px]:inline">New Week</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
@@ -908,11 +873,11 @@ export default function App() {
         className="no-print relative shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe px-safe z-30"
       >
         {/* Upward Action Drawers */}
-        {dockPanel === 'sheet' && (
+        {dockPanel === 'week' && (
           <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Choose Paper Form
+                Week &amp; Paper Form
               </span>
               <button
                 type="button"
@@ -923,6 +888,14 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={handleCreateNewWeek}
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white flex items-center justify-center gap-2 text-sm font-semibold shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{COPY.newWeek}</span>
+            </button>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
@@ -1028,22 +1001,12 @@ export default function App() {
           </div>
         )}
 
-        {dockPanel === 'clear' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-red-200 dark:border-red-900/80 bg-white dark:bg-slate-900 shadow-2xl p-3.5 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/70 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                  <Eraser className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
-                    Clear all days, notes &amp; mileage?
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Driver defaults &amp; signature stay saved. Tip: Tap = Undo · Hold = Clear
-                  </div>
-                </div>
-              </div>
+        {dockPanel === 'undo' && (
+          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Undo &amp; Clear
+              </span>
               <button
                 type="button"
                 onClick={() => setDockPanel(null)}
@@ -1053,21 +1016,68 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDockPanel(null)}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleClearActiveSheet}
-                className="min-h-[44px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-semibold text-white cursor-pointer"
-              >
-                Confirm Clear
-              </button>
+
+            <button
+              type="button"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-700 text-white hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-between gap-3 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 text-sm font-semibold">
+                <Undo2 className="w-4 h-4 shrink-0" />
+                <span>Undo Last Change</span>
+              </span>
+              <span className="text-xs font-mono opacity-85">
+                {undoStack.length > 0 ? `${undoStack.length} left` : 'Empty'}
+              </span>
+            </button>
+
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+              {confirmClear ? (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-red-100 dark:bg-red-950/70 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                      <Eraser className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight">
+                        Clear all days, notes &amp; mileage?
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Driver defaults &amp; signature stay saved.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearActiveSheet}
+                      className="min-h-[42px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-semibold text-white cursor-pointer"
+                    >
+                      Confirm Clear
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/30 text-red-700 dark:text-red-400 hover:bg-red-100/80 dark:hover:bg-red-950/50 flex items-center justify-between gap-2 text-sm font-semibold cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Eraser className="w-4 h-4 shrink-0" />
+                    <span>Clear Sheet</span>
+                  </span>
+                  <span className="text-[11px] font-normal opacity-80">Days, notes &amp; mileage</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1226,51 +1236,40 @@ export default function App() {
           <div className="max-w-2xl mx-auto grid grid-cols-5 h-[58px]">
             <button
               type="button"
-              onClick={() => setDockPanel((p) => (p === 'sheet' ? null : 'sheet'))}
-              aria-expanded={dockPanel === 'sheet'}
+              onClick={() => setDockPanel((p) => (p === 'week' ? null : 'week'))}
+              aria-expanded={dockPanel === 'week'}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                dockPanel === 'sheet' || dockPanel === null
+                dockPanel === 'week' || dockPanel === null
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <FileSpreadsheet
                 className="w-[19px] h-[19px]"
-                strokeWidth={dockPanel === 'sheet' || dockPanel === null ? 2.4 : 1.8}
+                strokeWidth={dockPanel === 'week' || dockPanel === null ? 2.4 : 1.8}
               />
-              <span className="text-[10.5px] leading-none font-semibold">
-                {formView === 'ace' ? 'Ace' : formView === 'baarda' ? 'Baarda' : 'Both'}
-              </span>
+              <span className="text-[10.5px] leading-none font-semibold">Week</span>
             </button>
 
             <button
               type="button"
-              onPointerDown={handleUndoPointerDown}
-              onPointerUp={cancelUndoHold}
-              onPointerLeave={cancelUndoHold}
-              onPointerCancel={cancelUndoHold}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setDockPanel('clear');
-              }}
-              onClick={handleUndoClick}
-              aria-expanded={dockPanel === 'clear'}
-              title="Tap: Undo · Hold: Clear Sheet"
+              onClick={() => setDockPanel((p) => (p === 'undo' ? null : 'undo'))}
+              aria-expanded={dockPanel === 'undo'}
+              title="Undo last edit or Clear sheet"
               className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors select-none cursor-pointer ${
-                dockPanel === 'clear'
-                  ? 'text-red-600 dark:text-red-400'
+                dockPanel === 'undo'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : undoStack.length > 0
                     ? 'text-slate-800 dark:text-slate-100'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              {undoStack.length > 0 ? (
-                <Undo2 className="w-[19px] h-[19px]" strokeWidth={2.1} />
-              ) : (
-                <Eraser className="w-[19px] h-[19px]" strokeWidth={1.9} />
-              )}
+              <Undo2
+                className="w-[19px] h-[19px]"
+                strokeWidth={dockPanel === 'undo' ? 2.4 : 2.0}
+              />
               <span className="text-[10.5px] leading-none font-medium">
-                {undoStack.length > 0 ? `Undo (${undoStack.length})` : 'Clear'}
+                {undoStack.length > 0 ? `Undo (${undoStack.length})` : 'Undo'}
               </span>
             </button>
 

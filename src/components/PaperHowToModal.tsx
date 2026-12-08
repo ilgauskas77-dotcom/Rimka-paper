@@ -73,7 +73,7 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 <p className="text-xs font-semibold">Saugoma šiame įrenginyje (Offline-ready)</p>
                 <p className="text-[11px] sm:text-xs text-amber-900/90 dark:text-amber-200/90">
                   Duomenys iš karto išsisaugo automatiškai. Norėdami sinchronizuoti tarp kompiuterio
-                  ir telefono, eikite į <UiKey>Tools</UiKey> → <UiKey>Driver Account</UiKey>.
+                  ir telefono, eikite į <UiKey>Tools</UiKey> → <UiKey>Driver Details &amp; Account</UiKey>.
                 </p>
               </div>
             </div>
@@ -85,8 +85,9 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                Apačioje spauskite <UiKey>Sheet</UiKey> ir pasirinkite <UiKey>Ace</UiKey>,{' '}
-                <UiKey>Baarda</UiKey> arba <UiKey>Both</UiKey> (abu lapus kartu).
+                Apačioje spauskite <UiKey>Week</UiKey> ir pasirinkite <UiKey>Ace</UiKey>,{' '}
+                <UiKey>Baarda</UiKey>, <UiKey>Both</UiKey> arba pradėkite naują savaitę per{' '}
+                <UiKey>+ New Week</UiKey>.
               </li>
               <li>
                 Pagrindiniai laukai (vairuotojo vardas, data, start/finish laikai, Night Out, Expenses)
@@ -134,16 +135,14 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                <UiKey>Undo / Clear</UiKey> — vienas paspaudimas atšaukia paskutinį pakeitimą
-                (arba <UiKey>Ctrl+Z</UiKey> kompiuteryje). <strong>Paspauskite ir palaikykite</strong>{' '}
-                (arba paspauskite, kai Undo tuščias), kad atidarytumėte <UiKey>Clear</UiKey>{' '}
-                išvalymą su patvirtinimu.
+                <UiKey>Undo</UiKey> — atidaro meniu su abiem funkcijomis: <UiKey>Undo Last Change</UiKey>{' '}
+                atšaukia paskutinį pakeitimą (arba <UiKey>Ctrl+Z</UiKey> kompiuteryje), o{' '}
+                <UiKey>Clear Sheet</UiKey> išvalo dienas, pastabas ir ridą su patvirtinimu.
               </li>
               <li>
-                <UiKey>Tools</UiKey> — atsidaro kaip kortelė virš apatinės juostos (dar kartą
-                paspaudus <UiKey>Tools</UiKey>, <UiKey>Close</UiKey> arba <UiKey>✕</UiKey> —
-                užsidaro): vairuotojo duomenys, <UiKey>Saved Weeks</UiKey>, agentūra, paskyra,
-                atsarginė kopija ir ši instrukcija.
+                <UiKey>Tools</UiKey> — atsidaro kaip kortelė virš apatinės juostos (4 kortelės):{' '}
+                <UiKey>Driver Details &amp; Account</UiKey>, <UiKey>Saved Weeks, Backup &amp; Install</UiKey>,{' '}
+                <UiKey>Agency Details</UiKey> ir <UiKey>How to Use &amp; App Update</UiKey>.
               </li>
             </ul>
           </div>
