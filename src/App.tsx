@@ -18,6 +18,8 @@ import {
   SlidersHorizontal,
   Sun,
   Undo2,
+  UserCheck,
+  UserCircle2,
   WifiOff,
   Wrench,
   X,
@@ -70,6 +72,9 @@ const PaperToolsView = lazy(() =>
 );
 const PaperHowToModal = lazy(() =>
   import('./components/PaperHowToModal').then((m) => ({default: m.PaperHowToModal}))
+);
+const AccountModal = lazy(() =>
+  import('./components/AccountModal').then((m) => ({default: m.AccountModal}))
 );
 
 type DockPanel = 'week' | 'undo' | 'view' | 'tools' | 'pdf' | null;
@@ -199,6 +204,7 @@ export default function App() {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHowTo, setShowHowTo] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
   const [newWeekOpen, setNewWeekOpen] = useState(false);
   const [newWeekDate, setNewWeekDate] = useState<string>(() => getCurrentWeekSundayISO());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -259,7 +265,7 @@ export default function App() {
     setZoomMode('fit');
     setPinchZoom(1);
     resetViewportView({force: true});
-  }, [showHowTo, newWeekOpen, isFullscreen, activeSheet.id]);
+  }, [showHowTo, showAccount, newWeekOpen, isFullscreen, activeSheet.id]);
 
   // Preload PDF exporter chunk in background so Share / WhatsApp / Download stays inside iOS user gesture
   useEffect(() => {
@@ -826,13 +832,35 @@ export default function App() {
             </div>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDockPanel(null);
+                setShowAccount(true);
+              }}
+              aria-label={cloudUser ? `Account (${cloudUser.email})` : 'Sign In'}
+              title={cloudUser ? `${cloudUser.email} · Account` : 'Sign In to Driver Account'}
+              className={`h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium rounded-lg border whitespace-nowrap cursor-pointer ${
+                cloudUser
+                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              {cloudUser ? (
+                <UserCheck className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              ) : (
+                <UserCircle2 className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{cloudUser ? 'Account' : 'Sign In'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               aria-label={darkMode ? COPY.themeLight : COPY.themeDark}
               title={darkMode ? COPY.themeLight : COPY.themeDark}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
             >
               {darkMode ? <Sun className="w-3.5 h-3.5 shrink-0" /> : <Moon className="w-3.5 h-3.5 shrink-0" />}
               <span>{darkMode ? COPY.themeLight : COPY.themeDark}</span>
@@ -1504,6 +1532,25 @@ export default function App() {
             cloudConnected={cloudConnected}
             cloudUserEmail={cloudUser?.email ?? null}
             onClose={() => setShowHowTo(false)}
+          />
+        </Suspense>
+      )}
+
+      {showAccount && (
+        <Suspense fallback={null}>
+          <AccountModal
+            user={cloudUser}
+            cloudConnected={cloudConnected}
+            cloudStatus={cloudStatus}
+            lastSyncedAt={lastSyncedAt}
+            onLogin={handleLoginCloud}
+            onRegister={handleRegisterCloud}
+            onResetPassword={handleResetPasswordCloud}
+            onRegenerateRecovery={regenerateCloudRecoveryCode}
+            onLogout={handleLogoutCloud}
+            onPushCloud={handlePushCloud}
+            onPullCloud={handlePullCloud}
+            onClose={() => setShowAccount(false)}
           />
         </Suspense>
       )}
