@@ -351,7 +351,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
                       inputMode="text"
                       maxLength={FIELD_LIMITS.timeStr}
                       value={draft.defaultBreak}
-                      placeholder="45m"
+                      placeholder="0h 45min"
                       onChange={(e) =>
                         updateDraft({...draft, defaultBreak: sanitizeDurationInput(e.target.value)})
                       }

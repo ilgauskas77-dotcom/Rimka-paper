@@ -28,14 +28,14 @@ export function parseTimeToMinutes(value: string): number | null {
 }
 
 /**
- * Parse a duration string like "45m", "1h", "1h 15m", "11h 15m" (or legacy "0:45") into minutes.
+ * Parse a duration string like "0h 45min", "1h 15min", "11h 15min", "45m", "1h" (or legacy "0:45") into minutes.
  * Returns null when empty or invalid.
  */
 export function parseDurationToMinutes(value: string): number | null {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;
 
-  const hmMatch = trimmed.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*m?)?$/);
+  const hmMatch = trimmed.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*(?:min|m)?)?$/);
   if (hmMatch) {
     const hours = Number(hmMatch[1]);
     const mins = hmMatch[2] ? Number(hmMatch[2]) : 0;
@@ -43,7 +43,7 @@ export function parseDurationToMinutes(value: string): number | null {
     return hours * 60 + mins;
   }
 
-  const mOnlyMatch = trimmed.match(/^(\d{1,4})\s*m$/);
+  const mOnlyMatch = trimmed.match(/^(\d{1,4})\s*(?:min|m)$/);
   if (mOnlyMatch) {
     const mins = Number(mOnlyMatch[1]);
     return Number.isNaN(mins) ? null : mins;
@@ -137,7 +137,7 @@ export function normalizeTimeInput(raw: string): string {
 }
 
 /**
- * Format total minutes into duration text without colons (e.g. 45 -> "45m", 75 -> "1h 15m", 675 -> "11h 15m", 720 -> "12h").
+ * Format total minutes into uniform duration text without colons (e.g. 45 -> "0h 45min", 675 -> "11h 15min", 720 -> "12h 00min").
  */
 export function formatDuration(totalMinutes: number | null, emptyValue = ''): string {
   if (totalMinutes === null || Number.isNaN(totalMinutes) || totalMinutes < 0) {
@@ -146,33 +146,31 @@ export function formatDuration(totalMinutes: number | null, emptyValue = ''): st
   const rounded = Math.round(totalMinutes);
   const hours = Math.floor(rounded / 60);
   const mins = rounded % 60;
-  if (hours === 0) return `${mins}m`;
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h ${mins}m`;
+  return `${hours}h ${String(mins).padStart(2, '0')}min`;
 }
 
 /**
- * Restricts live typing in duration inputs ("45m", "1h 15m", "115", etc.).
+ * Restricts live typing in duration inputs ("0h 45min", "1h 15min", "115", etc.).
  */
 export function sanitizeDurationInput(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/[^0-9hm:.\s]/g, '')
+    .replace(/[^0-9hmin:.\s]/g, '')
     .replace(/\s+/g, ' ')
-    .slice(0, 10);
+    .slice(0, 12);
 }
 
 /**
- * Normalizes flexible duration input ("45", "45m", "115", "1h 15m", "0:45") into "45m" / "1h 15m" / "2h" (no colons).
+ * Normalizes flexible duration input ("45", "45m", "115", "1h 15m", "0:45") into "0h 45min" / "1h 15min" / "2h 00min" (no colons).
  */
 export function normalizeDurationInput(raw: string): string {
   const working = raw
     .toLowerCase()
-    .replace(/[^0-9hm:.,;\s]/g, '')
+    .replace(/[^0-9hmin:.,;\s]/g, '')
     .trim();
   if (!working) return '';
 
-  const hmMatch = working.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*m?)?$/);
+  const hmMatch = working.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*(?:min|m)?)?$/);
   if (hmMatch) {
     const h = Number(hmMatch[1]);
     const m = hmMatch[2] ? Number(hmMatch[2]) : 0;
@@ -181,7 +179,7 @@ export function normalizeDurationInput(raw: string): string {
     }
   }
 
-  const mOnlyMatch = working.match(/^(\d{1,4})\s*m$/);
+  const mOnlyMatch = working.match(/^(\d{1,4})\s*(?:min|m)$/);
   if (mOnlyMatch) {
     const mins = Number(mOnlyMatch[1]);
     if (!Number.isNaN(mins)) return formatDuration(mins);
@@ -199,7 +197,7 @@ export function normalizeDurationInput(raw: string): string {
 
   const digits = working.replace(/\D/g, '');
   if (!digits) return '';
-  if (digits === '0') return '0m';
+  if (digits === '0') return '0h 00min';
   if (digits.length === 1) {
     return formatDuration(Number(digits) * 60);
   }
@@ -489,7 +487,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.thu = {
     date: '03/12',
     startTime: '5:30',
-    breakTaken: '45m',
+    breakTaken: '0h 45min',
     finishTime: '17:30',
     nightOutAce: 'YES',
     nightOutBaarda: 'Y',
@@ -497,7 +495,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
     customerName: 'BAARDA',
     customerSignature: '',
     otherComments: '',
-    poa: '2h',
+    poa: '2h 00min',
     route: 'YARD - RB - AYLSFORD - TEYNHAM',
     fridgeFront: '+1',
     fridgeRear: '+1',
@@ -509,7 +507,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.fri = {
     date: '04/12',
     startTime: '3:30',
-    breakTaken: '45m',
+    breakTaken: '0h 45min',
     finishTime: '18:00',
     nightOutAce: 'YES',
     nightOutBaarda: 'N',
@@ -517,7 +515,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
     customerName: 'BAARDA',
     customerSignature: '',
     otherComments: '',
-    poa: '2h 30m',
+    poa: '2h 30min',
     route: 'TEYNHAM - SHERBURN - DARLINGTON - YARD',
     fridgeFront: '+10',
     fridgeRear: '+3',

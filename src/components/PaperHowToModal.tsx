@@ -96,7 +96,7 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               <li>
                 Į Start/Finish langelius veskite laiką su dvitaškiu (pvz. <UiKey>0530</UiKey> →{' '}
                 <UiKey>5:30</UiKey>), o į Break / POA – trukmę be dvitaškio (pvz.{' '}
-                <UiKey>45m</UiKey> arba <UiKey>1h 15m</UiKey>). Paspaudus <UiKey>Enter</UiKey> /{' '}
+                <UiKey>0h 45min</UiKey> arba <UiKey>1h 15min</UiKey>). Paspaudus <UiKey>Enter</UiKey> /{' '}
                 <UiKey>Next</UiKey> reikšmė suformatuojama automatiškai ir žymeklis peršoka į kitą
                 langelį. Teksto langeliuose galite diktuoti balsu per telefono klaviatūros mikrofoną.
               </li>

@@ -840,15 +840,15 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
           <colgroup>
             <col style={{width: '5.5%'}} />
             <col style={{width: '6%'}} />
+            <col style={{width: '6.8%'}} />
             <col style={{width: '6%'}} />
-            <col style={{width: '6%'}} />
-            <col style={{width: '7.5%'}} />
-            <col style={{width: '5.8%'}} />
-            <col style={{width: '6.5%'}} />
-            <col style={{width: '13.2%'}} />
-            <col style={{width: '12%'}} />
+            <col style={{width: '8.2%'}} />
+            <col style={{width: '5.3%'}} />
+            <col style={{width: '6.0%'}} />
+            <col style={{width: '12.8%'}} />
+            <col style={{width: '11.8%'}} />
             <col style={{width: '13%'}} />
-            <col style={{width: '18.5%'}} />
+            <col style={{width: '18.6%'}} />
           </colgroup>
           <thead>
             <tr className="h-12 align-bottom">
@@ -949,7 +949,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.breakTaken}
-                      placeholder={profile.defaultBreak || '45m'}
+                      placeholder={profile.defaultBreak || '0h 45min'}
                       aria-label={`${DAY_LABELS_ACE[key]} Break Taken`}
                       onChange={(e) => updateDay(key, {breakTaken: sanitizeDurationInput(e.target.value)})}
                       onFocus={() => handleCellFocus('ace', dayIdx, 'breakTaken')}
@@ -957,7 +957,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                         handleDurationBlur(key, 'breakTaken');
                         handleCellBlur('ace', dayIdx, 'breakTaken');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-1 text-[12px] whitespace-nowrap`}
+                      className={`${numericCellInputCls} h-[50px] px-0.5 text-center text-[11px] whitespace-nowrap`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'breakTaken', d.breakTaken)}
                   </td>
@@ -988,7 +988,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'finishTime', d.finishTime)}
                   </td>
-                  <td className="border border-black h-[52px] px-1 py-1 bg-slate-50/60 text-[12.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold align-middle overflow-hidden whitespace-nowrap">
+                  <td className="border border-black h-[52px] px-1 py-1 bg-slate-50/60 text-[11.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold text-center align-middle overflow-hidden whitespace-nowrap">
                     {net !== null ? formatDuration(net) : ''}
                   </td>
                   <td className="border border-black h-[52px] p-0 align-middle overflow-hidden">
@@ -1118,7 +1118,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.poa}
-                      placeholder="0m"
+                      placeholder="0h 00min"
                       aria-label={`${DAY_LABELS_ACE[key]} POA`}
                       onChange={(e) => updateDay(key, {poa: sanitizeDurationInput(e.target.value)})}
                       onFocus={() => handleCellFocus('ace', dayIdx, 'poa')}
@@ -1126,7 +1126,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                         handleDurationBlur(key, 'poa');
                         handleCellBlur('ace', dayIdx, 'poa');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-2 text-[13px]`}
+                      className={`${numericCellInputCls} h-[50px] px-2 text-[12.5px]`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'poa', d.poa)}
                   </td>
@@ -1139,14 +1139,14 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
               <td className="border border-black px-1 py-1 text-center font-bold text-[10.5px] align-top">
                 Total<br />Hours
               </td>
-              <td className="border border-black px-1 py-1 text-[13px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap overflow-hidden">
+              <td className="border border-black px-0.5 py-1 text-[12px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold text-center align-middle bg-slate-50/60 whitespace-nowrap overflow-hidden">
                 {totals.totalNetMinutes > 0 ? formatDuration(totals.totalNetMinutes) : ''}
               </td>
               <td colSpan={4} />
               <td className="border border-black px-1 py-1 text-center font-bold text-[10px] align-top leading-tight">
                 TOTAL POA and additional<br />breaks
               </td>
-              <td className="border border-black px-2 py-1 text-[14px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap">
+              <td className="border border-black px-2 py-1 text-[13.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap">
                 {totals.totalPoaMinutes > 0 ? formatDuration(totals.totalPoaMinutes) : ''}
               </td>
             </tr>
@@ -1301,15 +1301,15 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
             <colgroup>
               <col style={{width: '4.8%'}} />
               <col style={{width: '5.5%'}} />
-              <col style={{width: '31.5%'}} />
+              <col style={{width: '30.5%'}} />
               <col style={{width: '4.4%'}} />
               <col style={{width: '4.4%'}} />
               <col style={{width: '3.1%'}} />
               <col style={{width: '3.1%'}} />
               <col style={{width: '5.8%'}} />
               <col style={{width: '5.8%'}} />
-              <col style={{width: '9.2%'}} />
-              <col style={{width: '6.2%'}} />
+              <col style={{width: '8.7%'}} />
+              <col style={{width: '7.7%'}} />
               <col style={{width: '3.1%'}} />
               <col style={{width: '3.1%'}} />
               <col style={{width: '10%'}} />

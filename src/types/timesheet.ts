@@ -40,7 +40,7 @@ export type UILanguage = 'lt' | 'en';
 export interface DayEntry {
   date: string; // DD/MM
   startTime: string; // H:MM or HH:MM
-  breakTaken: string; // Duration e.g. 45m, 1h 15m
+  breakTaken: string; // Duration e.g. 0h 45min, 1h 15min
   finishTime: string; // H:MM or HH:MM
   nightOutAce: NightOutAce;
   nightOutBaarda: YesNoShort;
@@ -48,7 +48,7 @@ export interface DayEntry {
   customerName: string;
   customerSignature: string;
   otherComments: string;
-  poa: string; // Duration e.g. 2h, 2h 30m
+  poa: string; // Duration e.g. 2h 00min, 2h 30min
   route: string;
   fridgeFront: string;
   fridgeRear: string;
@@ -121,7 +121,7 @@ export const FIELD_LIMITS = {
   signatureName: 100,
   vehicleReg: 20,
   defaultCustomer: 80,
-  timeStr: 10,
+  timeStr: 12,
   agencyName: 100,
   agencyAddress: 200,
   agencyTel: 40,

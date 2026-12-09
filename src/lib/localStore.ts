@@ -13,6 +13,8 @@ const PROFILE_KEY = 'rs_timesheet_profile_v1';
 const TEMPLATES_KEY = 'rs_timesheet_templates_v1';
 export const LOCAL_OWNER_ID = 'local_driver';
 
+const DURATION_STD_REGEX = /^\d{1,3}h \d{2}min$/;
+
 export function getDefaultProfile(): DriverProfile {
   return {
     ownerId: LOCAL_OWNER_ID,
@@ -21,7 +23,7 @@ export function getDefaultProfile(): DriverProfile {
     signatureDataUrl: '',
     defaultVehicleReg: '',
     defaultCustomer: 'BAARDA',
-    defaultBreak: '45m',
+    defaultBreak: '0h 45min',
     ...DEFAULT_AGENCY,
     language: 'en',
   };
@@ -32,10 +34,12 @@ export function loadLocalProfile(): DriverProfile {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return getDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<DriverProfile>;
-    const rawBreak = typeof parsed.defaultBreak === 'string' ? parsed.defaultBreak : '45m';
-    const cleanBreak = rawBreak.includes(':')
-      ? normalizeDurationInput(rawBreak) || '45m'
-      : rawBreak;
+    const rawBreak = typeof parsed.defaultBreak === 'string' ? parsed.defaultBreak.trim() : '0h 45min';
+    const cleanBreak = !rawBreak
+      ? '0h 45min'
+      : DURATION_STD_REGEX.test(rawBreak)
+        ? rawBreak
+        : normalizeDurationInput(rawBreak) || '0h 45min';
     return {
       ...getDefaultProfile(),
       ...parsed,
@@ -91,10 +95,16 @@ export function loadLocalTimesheets(): WeeklyTimesheet[] {
         for (const k of DAY_KEYS) {
           const d = nextDays[k];
           if (!d) continue;
-          const nextBreak = d.breakTaken?.includes(':')
-            ? normalizeDurationInput(d.breakTaken)
-            : d.breakTaken;
-          const nextPoa = d.poa?.includes(':') ? normalizeDurationInput(d.poa) : d.poa;
+          const rawBreak = d.breakTaken?.trim() || '';
+          const nextBreak =
+            rawBreak && !DURATION_STD_REGEX.test(rawBreak)
+              ? normalizeDurationInput(rawBreak) || d.breakTaken
+              : d.breakTaken;
+          const rawPoa = d.poa?.trim() || '';
+          const nextPoa =
+            rawPoa && !DURATION_STD_REGEX.test(rawPoa)
+              ? normalizeDurationInput(rawPoa) || d.poa
+              : d.poa;
           if (nextBreak !== d.breakTaken || nextPoa !== d.poa) {
             changed = true;
             nextDays[k] = {...d, breakTaken: nextBreak, poa: nextPoa};

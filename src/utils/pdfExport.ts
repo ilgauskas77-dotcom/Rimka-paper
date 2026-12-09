@@ -156,7 +156,7 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.text(`Sun ${formatIsoToUKDate(snapToSundayISO(sheet.weekCommencing))}`, marginX + 37.5, 43.1);
 
   // 11 Exact Columns summing to contentW = 261mm
-  const colWidths = [16, 16, 16, 16, 20, 16, 16, 37, 32, 32, 44];
+  const colWidths = [15.5, 15.5, 18.5, 15.5, 22.5, 14.5, 15.5, 36.5, 31.5, 32, 44];
   const colX: number[] = [];
   let runX = marginX;
   for (const w of colWidths) {
@@ -164,13 +164,22 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
     runX += w;
   }
 
+  const isStdDuration = (v: string) => /^\d{1,3}h \d{2}min$/.test(v.trim());
   const bodyRows = DAY_KEYS.map((key) => {
     const d = sheet.days[key];
     const net = calculateNetMinutes(d);
-    const breakText = d.breakTaken?.includes(':')
-      ? normalizeDurationInput(d.breakTaken)
-      : d.breakTaken || '';
-    const poaText = d.poa?.includes(':') ? normalizeDurationInput(d.poa) : d.poa || '';
+    const rawBreak = d.breakTaken?.trim() || '';
+    const breakText = rawBreak
+      ? isStdDuration(rawBreak)
+        ? rawBreak
+        : normalizeDurationInput(rawBreak) || rawBreak
+      : '';
+    const rawPoa = d.poa?.trim() || '';
+    const poaText = rawPoa
+      ? isStdDuration(rawPoa)
+        ? rawPoa
+        : normalizeDurationInput(rawPoa) || rawPoa
+      : '';
     return [
       DAY_LABELS_ACE[key],
       d.startTime || '',
@@ -243,9 +252,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
         cellPadding: {top: 1.2, right: 1.0, bottom: 1.5, left: 1.2},
       },
       1: {cellWidth: colWidths[1], fontSize: 13.5},
-      2: {cellWidth: colWidths[2], fontSize: 10.8, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
+      2: {cellWidth: colWidths[2], fontSize: 9.8, halign: 'center', cellPadding: {top: 1.2, right: 0.6, bottom: 1.2, left: 0.6}},
       3: {cellWidth: colWidths[3], fontSize: 13.5},
-      4: {cellWidth: colWidths[4], fontSize: 11.6, cellPadding: {top: 1.2, right: 0.9, bottom: 1.2, left: 1.0}},
+      4: {cellWidth: colWidths[4], fontSize: 10.5, halign: 'center', cellPadding: {top: 1.2, right: 0.6, bottom: 1.2, left: 0.6}},
       5: {cellWidth: colWidths[5], fontSize: 12.2},
       6: {cellWidth: colWidths[6], fontSize: 10.2},
       7: {cellWidth: colWidths[7], fontSize: 13.0, cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.4}},
@@ -285,10 +294,11 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.rect(colX[4], gridBottomY, colWidths[4], totH);
   if (totals.totalNetMinutes > 0) {
     doc.setFont('times', 'normal');
-    doc.setFontSize(12.2);
+    doc.setFontSize(11.0);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + 1.0, gridBottomY + totH - 1.5, {
-      maxWidth: colWidths[4] - 2.0,
+    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + colWidths[4] / 2, gridBottomY + totH - 1.5, {
+      align: 'center',
+      maxWidth: colWidths[4] - 1.6,
     });
   }
 
@@ -474,7 +484,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
   ];
 
   // Exact 14 column widths summing strictly to 269.0mm
-  const colW = [13.5, 14.5, 88, 11.5, 11.5, 8, 8, 15.5, 15.5, 24, 16.5, 8, 8, 26.5];
+  const colW = [13.5, 14.5, 86.5, 11.5, 11.5, 8, 8, 15.5, 15.5, 22.5, 19.5, 8, 8, 26.5];
 
   autoTable(doc, {
     startY: tableStartY,
@@ -573,7 +583,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
       7: {cellWidth: colW[7], fontSize: 9.0},
       8: {cellWidth: colW[8], fontSize: 9.0},
       9: {cellWidth: colW[9], fontSize: 8.0},
-      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 8.2, cellPadding: {top: 1.5, right: 0.7, bottom: 1.5, left: 0.7}},
+      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 7.8, cellPadding: {top: 1.5, right: 0.6, bottom: 1.5, left: 0.6}},
       11: {cellWidth: colW[11], fontStyle: 'bold', fontSize: 9.0},
       12: {cellWidth: colW[12], fontStyle: 'bold', fontSize: 9.0},
       13: {cellWidth: colW[13], fontSize: 8.0},
@@ -753,7 +763,7 @@ export function buildWeekShareMeta(sheet: WeeklyTimesheet): {
     `Weekly Timesheet & Daily Vehicle Log`,
     `Week Commencing: ${ukDate}`,
     `Driver: ${driver}${reg}`,
-    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0m')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0m')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0m')}`,
+    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0h 00min')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0h 00min')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0h 00min')}`,
     totals.nightOutsAce > 0 ? `Night outs: ${totals.nightOutsAce}` : '',
     totals.mileageDelta !== null ? `Mileage: ${totals.mileageDelta.toLocaleString()} mi` : '',
     '',
