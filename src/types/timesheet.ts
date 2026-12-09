@@ -48,7 +48,7 @@ export interface DayEntry {
   customerName: string;
   customerSignature: string;
   otherComments: string;
-  poa: string; // Duration e.g. 2h 00min, 2h 30min
+  poa: string; // Duration e.g. 2h, 2h 30min
   route: string;
   fridgeFront: string;
   fridgeRear: string;

@@ -164,7 +164,7 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
     runX += w;
   }
 
-  const isStdDuration = (v: string) => /^\d{1,3}h \d{2}min$/.test(v.trim());
+  const isStdDuration = (v: string) => /^\d{1,3}h(?: (?:0[1-9]|[1-5]\d)min)?$/.test(v.trim());
   const bodyRows = DAY_KEYS.map((key) => {
     const d = sheet.days[key];
     const net = calculateNetMinutes(d);
@@ -760,7 +760,7 @@ export function buildWeekShareMeta(sheet: WeeklyTimesheet): {
     `Weekly Timesheet & Daily Vehicle Log`,
     `Week Commencing: ${ukDate}`,
     `Driver: ${driver}${reg}`,
-    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0h 00min')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0h 00min')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0h 00min')}`,
+    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0h')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0h')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0h')}`,
     totals.nightOutsAce > 0 ? `Night outs: ${totals.nightOutsAce}` : '',
     totals.mileageDelta !== null ? `Mileage: ${totals.mileageDelta.toLocaleString()} mi` : '',
     '',

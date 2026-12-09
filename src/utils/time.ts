@@ -137,7 +137,7 @@ export function normalizeTimeInput(raw: string): string {
 }
 
 /**
- * Format total minutes into uniform duration text without colons (e.g. 45 -> "0h 45min", 675 -> "11h 15min", 720 -> "12h 00min").
+ * Format total minutes into duration text without colons (e.g. 45 -> "0h 45min", 675 -> "11h 15min", 660 -> "11h").
  */
 export function formatDuration(totalMinutes: number | null, emptyValue = ''): string {
   if (totalMinutes === null || Number.isNaN(totalMinutes) || totalMinutes < 0) {
@@ -146,6 +146,7 @@ export function formatDuration(totalMinutes: number | null, emptyValue = ''): st
   const rounded = Math.round(totalMinutes);
   const hours = Math.floor(rounded / 60);
   const mins = rounded % 60;
+  if (mins === 0) return `${hours}h`;
   return `${hours}h ${String(mins).padStart(2, '0')}min`;
 }
 
@@ -197,7 +198,7 @@ export function normalizeDurationInput(raw: string): string {
 
   const digits = working.replace(/\D/g, '');
   if (!digits) return '';
-  if (digits === '0') return '0h 00min';
+  if (digits === '0') return '0h';
   if (digits.length === 1) {
     return formatDuration(Number(digits) * 60);
   }
@@ -495,7 +496,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
     customerName: 'BAARDA',
     customerSignature: '',
     otherComments: '',
-    poa: '2h 00min',
+    poa: '2h',
     route: 'YARD - RB - AYLSFORD - TEYNHAM',
     fridgeFront: '+1',
     fridgeRear: '+1',

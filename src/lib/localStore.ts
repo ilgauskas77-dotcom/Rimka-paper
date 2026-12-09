@@ -13,7 +13,7 @@ const PROFILE_KEY = 'rs_timesheet_profile_v1';
 const TEMPLATES_KEY = 'rs_timesheet_templates_v1';
 export const LOCAL_OWNER_ID = 'local_driver';
 
-const DURATION_STD_REGEX = /^\d{1,3}h \d{2}min$/;
+const DURATION_STD_REGEX = /^\d{1,3}h(?: (?:0[1-9]|[1-5]\d)min)?$/;
 
 export function getDefaultProfile(): DriverProfile {
   return {

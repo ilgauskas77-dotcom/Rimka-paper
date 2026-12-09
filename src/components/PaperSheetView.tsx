@@ -1118,7 +1118,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.poa}
-                      placeholder="0h 00min"
+                      placeholder="0h"
                       aria-label={`${DAY_LABELS_ACE[key]} POA`}
                       onChange={(e) => updateDay(key, {poa: sanitizeDurationInput(e.target.value)})}
                       onFocus={() => handleCellFocus('ace', dayIdx, 'poa')}
