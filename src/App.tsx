@@ -44,10 +44,8 @@ import {
 } from './lib/cloudflareDb';
 import {
   LOCAL_OWNER_ID,
-  exportBackupJson,
   loadLocalProfile,
   loadLocalTimesheets,
-  parseBackupJson,
   persistLocalTimesheets,
   saveLocalProfile,
 } from './lib/localStore';
@@ -690,26 +688,6 @@ export default function App() {
     setProfile(saved);
   };
 
-  const handleImportBackup = async (file: File): Promise<number> => {
-    const text = await file.text();
-    const parsed = parseBackupJson(text);
-    if (parsed.profile) {
-      const saved = saveLocalProfile(parsed.profile);
-      setProfile(saved);
-    }
-    const mergedMap = new Map<string, WeeklyTimesheet>();
-    for (const s of timesheets) mergedMap.set(s.id, s);
-    for (const s of parsed.timesheets) mergedMap.set(s.id, {...s, ownerId: LOCAL_OWNER_ID});
-    const merged = persistLocalTimesheets(Array.from(mergedMap.values()));
-    setTimesheets(merged);
-    if (merged.length > 0) {
-      setUndoStack([]);
-      lastUndoBurstRef.current = null;
-      setActiveSheet(merged[0]);
-    }
-    return parsed.timesheets.length;
-  };
-
   const activeScale = Math.min(1.5, (zoomMode === 'fit' ? fitScale : 1) * pinchZoom);
 
   const handleSelectFormView = (next: PaperFormView) => {
@@ -1012,11 +990,8 @@ export default function App() {
                   initialTab={toolsSubTab}
                   profile={profile}
                   onSaveProfile={handleSaveProfile}
-                  onExportBackup={() => exportBackupJson(profile, timesheets, [])}
-                  onImportBackup={handleImportBackup}
                   isInstallable={pwa.isInstallable}
                   isInstalled={pwa.isInstalled}
-                  isIOS={pwa.isIOS}
                   onInstallPWA={pwa.install}
                   needRefresh={updater.needRefresh}
                   checkingUpdate={updater.checking}

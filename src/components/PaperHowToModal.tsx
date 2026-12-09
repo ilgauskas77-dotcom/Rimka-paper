@@ -73,7 +73,7 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 <p className="text-xs font-semibold">Saugoma šiame įrenginyje (Offline-ready)</p>
                 <p className="text-[11px] sm:text-xs text-amber-900/90 dark:text-amber-200/90">
                   Duomenys iš karto išsisaugo automatiškai. Norėdami sinchronizuoti tarp kompiuterio
-                  ir telefono, eikite į <UiKey>Tools</UiKey> → <UiKey>Driver Details &amp; Account</UiKey>.
+                  ir telefono, eikite į <UiKey>Tools</UiKey> → <UiKey>Driver Details</UiKey>.
                 </p>
               </div>
             </div>
@@ -144,8 +144,8 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               </li>
               <li>
                 <UiKey>Tools</UiKey> — atsidaro kaip kortelė virš apatinės juostos (4 kortelės):{' '}
-                <UiKey>Driver Details &amp; Account</UiKey>, <UiKey>Saved Weeks, Backup &amp; Install</UiKey>,{' '}
-                <UiKey>Agency Details</UiKey> ir <UiKey>How to Use &amp; App Update</UiKey>.
+                <UiKey>Driver Details</UiKey>, <UiKey>Agency Details</UiKey>,{' '}
+                <UiKey>Saved Weeks</UiKey> ir <UiKey>How to Use</UiKey>.
               </li>
             </ul>
           </div>
