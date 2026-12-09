@@ -764,7 +764,7 @@ export function buildWeekShareMeta(sheet: WeeklyTimesheet): {
     `Weekly Timesheet & Daily Vehicle Log`,
     `Week Commencing: ${ukDate}`,
     `Driver: ${driver}${reg}`,
-    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0h')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0h')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0h')}`,
+    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0min')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0min')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0min')}`,
     totals.nightOutsAce > 0 ? `Night outs: ${totals.nightOutsAce}` : '',
     totals.mileageDelta !== null ? `Mileage: ${totals.mileageDelta.toLocaleString()} mi` : '',
     '',

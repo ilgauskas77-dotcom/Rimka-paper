@@ -97,7 +97,7 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 Į Start/Finish ir Break / POA langelius veskite tik skaičius — ženklai (<UiKey>:</UiKey>,{' '}
                 <UiKey>h</UiKey>, <UiKey>min</UiKey>) prisideda ir trinasi automatiškai (pvz.{' '}
                 <UiKey>0530</UiKey> → <UiKey>5:30</UiKey>, <UiKey>45</UiKey> →{' '}
-                <UiKey>0h 45min</UiKey>, <UiKey>115</UiKey> → <UiKey>1h 15min</UiKey>). Paspaudus{' '}
+                <UiKey>45min</UiKey>, <UiKey>115</UiKey> → <UiKey>1h 15min</UiKey>). Paspaudus{' '}
                 <UiKey>Enter</UiKey> / <UiKey>Next</UiKey> reikšmė sutvarkoma ir žymeklis peršoka į
                 kitą langelį. Teksto langeliuose galite diktuoti balsu per telefono klaviatūros
                 mikrofoną.

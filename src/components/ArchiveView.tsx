@@ -166,10 +166,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <div className="text-right font-mono tabular-nums pr-1">
                         <div className="text-xs font-semibold text-slate-900 dark:text-white [word-spacing:-0.28em]">
-                          {formatDuration(totals.totalNetMinutes, '0h')}
+                          {formatDuration(totals.totalNetMinutes, '0min')}
                         </div>
                         <div className="text-[10px] text-emerald-700 dark:text-emerald-400 [word-spacing:-0.28em]">
-                          POA {formatDuration(totals.totalPoaMinutes, '0h')}
+                          POA {formatDuration(totals.totalPoaMinutes, '0min')}
                         </div>
                       </div>
                       <button
@@ -252,13 +252,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         {s.vehicleReg || '—'}
                       </td>
                       <td className="py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums font-semibold whitespace-nowrap [word-spacing:-0.28em]">
-                        {formatDuration(totals.totalNetMinutes, '0h')}
+                        {formatDuration(totals.totalNetMinutes, '0min')}
                       </td>
                       <td className="hidden md:table-cell py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap [word-spacing:-0.28em]">
-                        {formatDuration(totals.totalDutyMinutes, '0h')}
+                        {formatDuration(totals.totalDutyMinutes, '0min')}
                       </td>
                       <td className="py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap [word-spacing:-0.28em]">
-                        {formatDuration(totals.totalPoaMinutes, '0h')}
+                        {formatDuration(totals.totalPoaMinutes, '0min')}
                       </td>
                       <td className="hidden md:table-cell py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {totals.mileageDelta !== null

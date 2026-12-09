@@ -951,7 +951,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.breakTaken}
-                      placeholder={profile.defaultBreak || '0h 45min'}
+                      placeholder={profile.defaultBreak || '45min'}
                       aria-label={`${DAY_LABELS_ACE[key]} Break Taken`}
                       onChange={(e) =>
                         updateDay(key, {
@@ -1128,7 +1128,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.poa}
-                      placeholder="0h"
+                      placeholder="0min"
                       aria-label={`${DAY_LABELS_ACE[key]} POA`}
                       onChange={(e) =>
                         updateDay(key, {poa: applyDurationInputEdit(d.poa, e.target.value)})

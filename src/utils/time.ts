@@ -188,7 +188,7 @@ export function applyTimeInputEdit(prevValue: string, nextRaw: string): string {
 }
 
 /**
- * Format total minutes into duration text without colons (e.g. 45 -> "0h 45min", 675 -> "11h 15min", 660 -> "11h").
+ * Format total minutes into duration text without colons (e.g. 45 -> "45min", 675 -> "11h 15min", 660 -> "11h").
  */
 export function formatDuration(totalMinutes: number | null, emptyValue = ''): string {
   if (totalMinutes === null || Number.isNaN(totalMinutes) || totalMinutes < 0) {
@@ -197,6 +197,7 @@ export function formatDuration(totalMinutes: number | null, emptyValue = ''): st
   const rounded = Math.round(totalMinutes);
   const hours = Math.floor(rounded / 60);
   const mins = rounded % 60;
+  if (hours === 0) return `${mins}min`;
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${String(mins).padStart(2, '0')}min`;
 }
@@ -204,16 +205,17 @@ export function formatDuration(totalMinutes: number | null, emptyValue = ''): st
 function formatLiveDurationFromDigits(digits: string): string {
   if (!digits) return '';
   if (digits.length === 1) {
-    return `${Number(digits)}h`;
+    const n = Number(digits);
+    return n === 0 ? '0min' : `${n}h`;
   }
   if (digits.length === 2) {
     const num = Number(digits);
     if (digits[0] === '0') {
       const m = Number(digits[1]);
-      return m === 0 ? '0h' : `0h ${m}min`;
+      return `${m}min`;
     }
     if (num <= 59) {
-      return `0h ${num}min`;
+      return `${num}min`;
     }
     const h = Number(digits[0]);
     const m = Number(digits[1]);
@@ -222,6 +224,9 @@ function formatLiveDurationFromDigits(digits: string): string {
   const capped = digits.slice(-4);
   const mPart = Number(capped.slice(-2));
   const hPart = Number(capped.slice(0, -2));
+  if (hPart === 0) {
+    return `${mPart}min`;
+  }
   if (mPart === 0) return `${hPart}h`;
   return `${hPart}h ${mPart < 10 ? `0${mPart}` : mPart}min`;
 }
@@ -301,7 +306,7 @@ export function normalizeDurationInput(raw: string): string {
 
   const digits = working.replace(/\D/g, '');
   if (!digits) return '';
-  if (digits === '0') return '0h';
+  if (digits === '0') return '0min';
   if (digits.length === 1) {
     return formatDuration(Number(digits) * 60);
   }
@@ -591,7 +596,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.thu = {
     date: '03/12',
     startTime: '5:30',
-    breakTaken: '0h 45min',
+    breakTaken: '45min',
     finishTime: '17:30',
     nightOutAce: 'YES',
     nightOutBaarda: 'Y',
@@ -611,7 +616,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.fri = {
     date: '04/12',
     startTime: '3:30',
-    breakTaken: '0h 45min',
+    breakTaken: '45min',
     finishTime: '18:00',
     nightOutAce: 'YES',
     nightOutBaarda: 'N',

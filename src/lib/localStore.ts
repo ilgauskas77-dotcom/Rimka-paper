@@ -13,7 +13,7 @@ const PROFILE_KEY = 'rs_timesheet_profile_v1';
 const TEMPLATES_KEY = 'rs_timesheet_templates_v1';
 export const LOCAL_OWNER_ID = 'local_driver';
 
-const DURATION_STD_REGEX = /^\d{1,3}h(?: (?:0[1-9]|[1-5]\d)min)?$/;
+const DURATION_STD_REGEX = /^(?:[1-9]\d{0,2}h(?: (?:0[1-9]|[1-5]\d)min)?|(?:0|[1-5]?\d)min)$/;
 
 export function getDefaultProfile(): DriverProfile {
   return {
@@ -23,7 +23,7 @@ export function getDefaultProfile(): DriverProfile {
     signatureDataUrl: '',
     defaultVehicleReg: '',
     defaultCustomer: 'BAARDA',
-    defaultBreak: '0h 45min',
+    defaultBreak: '45min',
     ...DEFAULT_AGENCY,
     language: 'en',
   };
@@ -34,12 +34,12 @@ export function loadLocalProfile(): DriverProfile {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return getDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<DriverProfile>;
-    const rawBreak = typeof parsed.defaultBreak === 'string' ? parsed.defaultBreak.trim() : '0h 45min';
+    const rawBreak = typeof parsed.defaultBreak === 'string' ? parsed.defaultBreak.trim() : '45min';
     const cleanBreak = !rawBreak
-      ? '0h 45min'
+      ? '45min'
       : DURATION_STD_REGEX.test(rawBreak)
         ? rawBreak
-        : normalizeDurationInput(rawBreak) || '0h 45min';
+        : normalizeDurationInput(rawBreak) || '45min';
     return {
       ...getDefaultProfile(),
       ...parsed,
