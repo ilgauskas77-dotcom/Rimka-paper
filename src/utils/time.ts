@@ -103,10 +103,10 @@ export function normalizeTimeInput(raw: string): string {
   let h: number | null = null;
   let m: number | null = null;
 
-  if (/^\d{1,2}:\d{2}$/.test(cleaned)) {
+  if (/^\d{1,2}:\d{1,2}$/.test(cleaned)) {
     const [hStr, mStr] = cleaned.split(':');
     h = Number(hStr);
-    m = Number(mStr);
+    m = mStr.length === 1 ? Number(mStr) * 10 : Number(mStr);
   } else if (/^\d{1,4}$/.test(cleaned)) {
     if (cleaned.length <= 2) {
       const val = Number(cleaned);
@@ -136,6 +136,57 @@ export function normalizeTimeInput(raw: string): string {
   return `${h}:${String(m).padStart(2, '0')}`;
 }
 
+function formatLiveClockFromDigits(digits: string): string {
+  const capped = digits.slice(0, 4);
+  if (!capped) return '';
+  if (capped.length === 1) return capped;
+  if (capped.length === 2) {
+    if (Number(capped) > 23) {
+      return `${capped[0]}:${capped[1]}`;
+    }
+    return capped;
+  }
+  if (capped.length === 3) {
+    const firstTwo = Number(capped.slice(0, 2));
+    const lastTwo = Number(capped.slice(1));
+    if (capped[0] === '0') {
+      return `${capped.slice(0, 2)}:${capped.slice(2)}`;
+    }
+    if (firstTwo <= 23 && lastTwo > 59) {
+      return `${capped.slice(0, 2)}:${capped.slice(2)}`;
+    }
+    return `${capped[0]}:${capped.slice(1)}`;
+  }
+  return `${capped.slice(0, 2)}:${capped.slice(2, 4)}`;
+}
+
+/**
+ * Enforces digits-only clock entry with automatic ":" formatting and digit-first deletion.
+ */
+export function applyTimeInputEdit(prevValue: string, nextRaw: string): string {
+  if (!nextRaw) return '';
+
+  const prevDigits = prevValue.replace(/\D/g, '');
+  const nextDigits = nextRaw.replace(/\D/g, '');
+
+  if (nextRaw.length < prevValue.length && nextDigits === prevDigits) {
+    if (!prevDigits) return '';
+    if (nextRaw.endsWith(':')) {
+      return nextRaw.slice(0, -1);
+    }
+    return formatLiveClockFromDigits(prevDigits.slice(0, -1));
+  }
+
+  if (nextDigits === prevDigits) {
+    if (/^\d{1,2}:$/.test(nextRaw) && !prevValue.includes(':')) {
+      return nextRaw;
+    }
+    return prevValue;
+  }
+
+  return formatLiveClockFromDigits(nextDigits);
+}
+
 /**
  * Format total minutes into duration text without colons (e.g. 45 -> "0h 45min", 675 -> "11h 15min", 660 -> "11h").
  */
@@ -150,19 +201,71 @@ export function formatDuration(totalMinutes: number | null, emptyValue = ''): st
   return `${hours}h ${String(mins).padStart(2, '0')}min`;
 }
 
-/**
- * Restricts live typing in duration inputs ("0h 45min", "1h 15min", "115", etc.).
- */
-export function sanitizeDurationInput(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^0-9hmin:.\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 12);
+function formatLiveDurationFromDigits(digits: string): string {
+  if (!digits) return '';
+  if (digits.length === 1) {
+    return `${Number(digits)}h`;
+  }
+  if (digits.length === 2) {
+    const num = Number(digits);
+    if (digits[0] === '0') {
+      const m = Number(digits[1]);
+      return m === 0 ? '0h' : `0h ${m}min`;
+    }
+    if (num <= 59) {
+      return `0h ${num}min`;
+    }
+    const h = Number(digits[0]);
+    const m = Number(digits[1]);
+    return m === 0 ? `${h}h` : `${h}h ${m}min`;
+  }
+  const capped = digits.slice(-4);
+  const mPart = Number(capped.slice(-2));
+  const hPart = Number(capped.slice(0, -2));
+  if (mPart === 0) return `${hPart}h`;
+  return `${hPart}h ${mPart < 10 ? `0${mPart}` : mPart}min`;
 }
 
 /**
- * Normalizes flexible duration input ("45", "45m", "115", "1h 15m", "0:45") into "0h 45min" / "1h 15min" / "2h 00min" (no colons).
+ * Enforces digits-only duration entry: auto-adds "h"/"min", rejects letters,
+ * deletes digits on Backspace (keeping letters until all digits are removed).
+ */
+export function applyDurationInputEdit(prevValue: string, nextRaw: string): string {
+  if (!nextRaw) return '';
+
+  const prevDigits = prevValue.replace(/\D/g, '');
+  const nextDigits = nextRaw.replace(/\D/g, '');
+
+  if (nextRaw.length < prevValue.length && nextDigits === prevDigits) {
+    if (!prevDigits) return '';
+    let diffIdx = 0;
+    while (diffIdx < nextRaw.length && prevValue[diffIdx] === nextRaw[diffIdx]) {
+      diffIdx += 1;
+    }
+    let digitIdxToRemove = -1;
+    let digitCursor = -1;
+    for (let i = 0; i < prevValue.length; i += 1) {
+      if (prevValue[i] >= '0' && prevValue[i] <= '9') {
+        digitCursor += 1;
+        if (i <= diffIdx) {
+          digitIdxToRemove = digitCursor;
+        }
+      }
+    }
+    const targetIdx = digitIdxToRemove >= 0 ? digitIdxToRemove : prevDigits.length - 1;
+    const reduced = prevDigits.slice(0, targetIdx) + prevDigits.slice(targetIdx + 1);
+    return formatLiveDurationFromDigits(reduced);
+  }
+
+  if (nextDigits === prevDigits) {
+    return prevValue;
+  }
+
+  return formatLiveDurationFromDigits(nextDigits);
+}
+
+/**
+ * Normalizes flexible duration input ("45", "45m", "115", "1h 15m", "0:45") into "0h 45min" / "1h 15min" / "2h" (no colons).
  */
 export function normalizeDurationInput(raw: string): string {
   const working = raw
@@ -175,7 +278,7 @@ export function normalizeDurationInput(raw: string): string {
   if (hmMatch) {
     const h = Number(hmMatch[1]);
     const m = hmMatch[2] ? Number(hmMatch[2]) : 0;
-    if (!Number.isNaN(h) && !Number.isNaN(m) && m <= 59) {
+    if (!Number.isNaN(h) && !Number.isNaN(m)) {
       return formatDuration(h * 60 + m);
     }
   }

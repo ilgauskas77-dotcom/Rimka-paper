@@ -21,7 +21,7 @@ import type {UpdateCheckResult} from '../hooks/usePWAInstall';
 import {CloudSyncStatus, CloudUser} from '../lib/cloudflareDb';
 import {DriverProfile, FIELD_LIMITS, WeeklyTimesheet} from '../types/timesheet';
 import {COPY} from '../utils/i18n';
-import {formatIsoToUKDate, normalizeDurationInput, sanitizeDurationInput} from '../utils/time';
+import {applyDurationInputEdit, formatIsoToUKDate, normalizeDurationInput} from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
 import {APP_VERSION} from '../version';
 import {AccountModal} from './AccountModal';
@@ -348,12 +348,15 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
                     </label>
                     <input
                       type="text"
-                      inputMode="text"
+                      inputMode="numeric"
                       maxLength={FIELD_LIMITS.timeStr}
                       value={draft.defaultBreak}
                       placeholder="0h 45min"
                       onChange={(e) =>
-                        updateDraft({...draft, defaultBreak: sanitizeDurationInput(e.target.value)})
+                        updateDraft({
+                          ...draft,
+                          defaultBreak: applyDurationInputEdit(draft.defaultBreak, e.target.value),
+                        })
                       }
                       onBlur={() => {
                         const norm = normalizeDurationInput(draft.defaultBreak);
@@ -361,7 +364,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
                           updateDraft({...draft, defaultBreak: norm});
                         }
                       }}
-                      className={`${inputCls} font-mono tabular-nums`}
+                      className={`${inputCls} font-mono tabular-nums [word-spacing:-0.28em]`}
                     />
                   </div>
                 </div>

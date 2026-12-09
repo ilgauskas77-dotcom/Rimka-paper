@@ -251,16 +251,16 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
         textColor: [0, 0, 0],
         cellPadding: {top: 1.2, right: 1.0, bottom: 1.5, left: 1.2},
       },
-      1: {cellWidth: colWidths[1], fontSize: 13.5},
-      2: {cellWidth: colWidths[2], fontSize: 13.5, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
-      3: {cellWidth: colWidths[3], fontSize: 13.5},
-      4: {cellWidth: colWidths[4], fontSize: 13.5, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
+      1: {cellWidth: colWidths[1], fontSize: 13.5, halign: 'center'},
+      2: {cellWidth: colWidths[2], fontSize: 13.5, halign: 'center', cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
+      3: {cellWidth: colWidths[3], fontSize: 13.5, halign: 'center'},
+      4: {cellWidth: colWidths[4], fontSize: 13.5, halign: 'center', cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
       5: {cellWidth: colWidths[5], fontSize: 12.2},
       6: {cellWidth: colWidths[6], fontSize: 10.2},
       7: {cellWidth: colWidths[7], fontSize: 13.0, cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.4}},
       8: {cellWidth: colWidths[8], fontSize: 9.8},
       9: {cellWidth: colWidths[9], fontSize: 8.8},
-      10: {cellWidth: colWidths[10], fontSize: 13.5, cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.8}},
+      10: {cellWidth: colWidths[10], fontSize: 13.5, halign: 'center', cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.8}},
     },
     didParseCell(data) {
       if (data.section === 'head' && data.column.index >= 7) {
@@ -296,7 +296,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
     doc.setFont('times', 'normal');
     doc.setFontSize(14);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + 1.0, gridBottomY + totH - 1.5);
+    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + colWidths[4] / 2, gridBottomY + totH - 1.5, {
+      align: 'center',
+    });
   }
 
   // 3) "TOTAL POA and additional breaks" label box (spans right half of col 8 + col 9, exact Photo 1 width)
@@ -317,7 +319,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
     doc.setFont('times', 'normal');
     doc.setFontSize(14);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatDuration(totals.totalPoaMinutes), colX[10] + 1.8, gridBottomY + totH - 1.5);
+    doc.text(formatDuration(totals.totalPoaMinutes), colX[10] + colWidths[10] / 2, gridBottomY + totH - 1.5, {
+      align: 'center',
+    });
   }
 
   // Footer instructions & signature line (exact Photo 1 vertical rhythm)

@@ -27,6 +27,8 @@ import {
 import {
   addDaysToISO,
   applyDayDefaultsOnEdit,
+  applyDurationInputEdit,
+  applyTimeInputEdit,
   calculateDutyMinutes,
   calculateNetMinutes,
   calculateWeeklyTotals,
@@ -36,8 +38,6 @@ import {
   getTodayDDMM,
   normalizeDurationInput,
   normalizeTimeInput,
-  sanitizeDurationInput,
-  sanitizeTimeInput,
   snapToSundayISO,
 } from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
@@ -917,20 +917,22 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode="numeric"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.startTime}
                       placeholder="5:30"
                       aria-label={`${DAY_LABELS_ACE[key]} Start Time`}
-                      onChange={(e) => updateDay(key, {startTime: sanitizeTimeInput(e.target.value)})}
+                      onChange={(e) =>
+                        updateDay(key, {startTime: applyTimeInputEdit(d.startTime, e.target.value)})
+                      }
                       onFocus={() => handleCellFocus('ace', dayIdx, 'startTime')}
                       onBlur={() => {
                         handleTimeBlur(key, 'startTime');
                         handleCellBlur('ace', dayIdx, 'startTime');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-1 text-[13.5px]`}
+                      className={`${numericCellInputCls} h-[50px] px-1 text-center text-[13.5px]`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'startTime', d.startTime)}
                   </td>
@@ -944,20 +946,24 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="text"
+                      inputMode="numeric"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.breakTaken}
                       placeholder={profile.defaultBreak || '0h 45min'}
                       aria-label={`${DAY_LABELS_ACE[key]} Break Taken`}
-                      onChange={(e) => updateDay(key, {breakTaken: sanitizeDurationInput(e.target.value)})}
+                      onChange={(e) =>
+                        updateDay(key, {
+                          breakTaken: applyDurationInputEdit(d.breakTaken, e.target.value),
+                        })
+                      }
                       onFocus={() => handleCellFocus('ace', dayIdx, 'breakTaken')}
                       onBlur={() => {
                         handleDurationBlur(key, 'breakTaken');
                         handleCellBlur('ace', dayIdx, 'breakTaken');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-0.5 text-[13.5px] whitespace-nowrap`}
+                      className={`${numericCellInputCls} h-[50px] px-0.5 text-center [word-spacing:-0.32em] text-[13.5px] whitespace-nowrap`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'breakTaken', d.breakTaken)}
                   </td>
@@ -971,24 +977,28 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode="numeric"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.finishTime}
                       placeholder="17:30"
                       aria-label={`${DAY_LABELS_ACE[key]} Finish Time`}
-                      onChange={(e) => updateDay(key, {finishTime: sanitizeTimeInput(e.target.value)})}
+                      onChange={(e) =>
+                        updateDay(key, {
+                          finishTime: applyTimeInputEdit(d.finishTime, e.target.value),
+                        })
+                      }
                       onFocus={() => handleCellFocus('ace', dayIdx, 'finishTime')}
                       onBlur={() => {
                         handleTimeBlur(key, 'finishTime');
                         handleCellBlur('ace', dayIdx, 'finishTime');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-1 text-[13.5px]`}
+                      className={`${numericCellInputCls} h-[50px] px-1 text-center text-[13.5px]`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'finishTime', d.finishTime)}
                   </td>
-                  <td className="border border-black h-[52px] px-1 py-1 bg-slate-50/60 text-[13.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold align-middle overflow-hidden whitespace-nowrap">
+                  <td className="border border-black h-[52px] px-1 py-1 bg-slate-50/60 text-center [word-spacing:-0.32em] text-[13.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold align-middle overflow-hidden whitespace-nowrap">
                     {net !== null ? formatDuration(net) : ''}
                   </td>
                   <td className="border border-black h-[52px] p-0 align-middle overflow-hidden">
@@ -1113,20 +1123,22 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="text"
+                      inputMode="numeric"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.poa}
                       placeholder="0h"
                       aria-label={`${DAY_LABELS_ACE[key]} POA`}
-                      onChange={(e) => updateDay(key, {poa: sanitizeDurationInput(e.target.value)})}
+                      onChange={(e) =>
+                        updateDay(key, {poa: applyDurationInputEdit(d.poa, e.target.value)})
+                      }
                       onFocus={() => handleCellFocus('ace', dayIdx, 'poa')}
                       onBlur={() => {
                         handleDurationBlur(key, 'poa');
                         handleCellBlur('ace', dayIdx, 'poa');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-2 text-[13.5px]`}
+                      className={`${numericCellInputCls} h-[50px] px-2 text-center [word-spacing:-0.32em] text-[13.5px]`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'poa', d.poa)}
                   </td>
@@ -1139,14 +1151,14 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
               <td className="border border-black px-1 py-1 text-center font-bold text-[10.5px] align-top">
                 Total<br />Hours
               </td>
-              <td className="border border-black px-1 py-1 text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap overflow-hidden">
+              <td className="border border-black px-1 py-1 text-center [word-spacing:-0.32em] text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap overflow-hidden">
                 {totals.totalNetMinutes > 0 ? formatDuration(totals.totalNetMinutes) : ''}
               </td>
               <td colSpan={4} />
               <td className="border border-black px-1 py-1 text-center font-bold text-[10px] align-top leading-tight">
                 TOTAL POA and additional<br />breaks
               </td>
-              <td className="border border-black px-2 py-1 text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap">
+              <td className="border border-black px-2 py-1 text-center [word-spacing:-0.32em] text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap">
                 {totals.totalPoaMinutes > 0 ? formatDuration(totals.totalPoaMinutes) : ''}
               </td>
             </tr>
@@ -1499,14 +1511,18 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                     >
                       <input
                         type="text"
-                        inputMode="decimal"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.timeStr}
                         value={d.startTime}
                         placeholder="5:30"
                         aria-label={`${DAY_LABELS_BAARDA[key]} Time duty started`}
-                        onChange={(e) => updateDay(key, {startTime: sanitizeTimeInput(e.target.value)})}
+                        onChange={(e) =>
+                          updateDay(key, {
+                            startTime: applyTimeInputEdit(d.startTime, e.target.value),
+                          })
+                        }
                         onFocus={() => handleCellFocus('baarda', dayIdx, 'startTime')}
                         onBlur={() => {
                           handleTimeBlur(key, 'startTime');
@@ -1526,14 +1542,18 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                     >
                       <input
                         type="text"
-                        inputMode="decimal"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.timeStr}
                         value={d.finishTime}
                         placeholder="17:30"
                         aria-label={`${DAY_LABELS_BAARDA[key]} Time duty finished`}
-                        onChange={(e) => updateDay(key, {finishTime: sanitizeTimeInput(e.target.value)})}
+                        onChange={(e) =>
+                          updateDay(key, {
+                            finishTime: applyTimeInputEdit(d.finishTime, e.target.value),
+                          })
+                        }
                         onFocus={() => handleCellFocus('baarda', dayIdx, 'finishTime')}
                         onBlur={() => {
                           handleTimeBlur(key, 'finishTime');
@@ -1565,7 +1585,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       />
                       {renderFillOverlayAndHandle('baarda', dayIdx, 'fuelAdblue', d.fuelAdblue)}
                     </td>
-                    <td className="border border-black h-[50px] px-0.5 py-1 text-center font-mono lining-nums tabular-nums font-bold text-[#1e3a5f] bg-slate-50/70 align-middle text-[12px] whitespace-nowrap overflow-hidden">
+                    <td className="border border-black h-[50px] px-0.5 py-1 text-center [word-spacing:-0.32em] font-mono lining-nums tabular-nums font-bold text-[#1e3a5f] bg-slate-50/70 align-middle text-[12px] whitespace-nowrap overflow-hidden">
                       {duty !== null ? formatDuration(duty) : ''}
                     </td>
                     <td className="border border-black h-[50px] p-0 align-middle overflow-hidden">
