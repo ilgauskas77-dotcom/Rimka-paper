@@ -53,6 +53,8 @@ interface PaperToolsViewProps {
   cloudConnected: boolean;
   lastSyncedAt: string | null;
   cloudUser: CloudUser | null;
+  registrationOpen?: boolean;
+  maxAccounts?: number;
   onPushCloud: () => Promise<void>;
   onPullCloud: () => Promise<boolean>;
   onLoginCloud: (email: string, password: string) => Promise<{ok: true} | {ok: false; error: string}>;
@@ -96,6 +98,8 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   cloudConnected,
   lastSyncedAt,
   cloudUser,
+  registrationOpen = true,
+  maxAccounts = 3,
   onPushCloud,
   onPullCloud,
   onLoginCloud,
@@ -698,6 +702,8 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
           cloudConnected={cloudConnected}
           cloudStatus={cloudStatus}
           lastSyncedAt={lastSyncedAt}
+          registrationOpen={registrationOpen}
+          maxAccounts={maxAccounts}
           onLogin={onLoginCloud}
           onRegister={onRegisterCloud}
           onResetPassword={onResetPasswordCloud}

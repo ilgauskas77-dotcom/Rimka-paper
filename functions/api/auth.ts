@@ -27,6 +27,24 @@ const MAX_PASSWORD_LEN = 128;
 const MAX_AUTH_BODY_BYTES = 4096;
 const MAX_FAILED_RESET_ATTEMPTS = 5;
 const RESET_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_ACCOUNTS = 3;
+
+async function getAccountRegistrationStatus(db: CloudflareEnv['DB']): Promise<{
+  maxAccounts: number;
+  accountCount: number;
+  registrationOpen: boolean;
+}> {
+  if (!db) {
+    return {maxAccounts: MAX_ACCOUNTS, accountCount: 0, registrationOpen: true};
+  }
+  const row = await db.prepare('SELECT COUNT(*) AS cnt FROM driver_users').first<{cnt: number}>();
+  const accountCount = Number(row?.cnt ?? 0);
+  return {
+    maxAccounts: MAX_ACCOUNTS,
+    accountCount,
+    registrationOpen: accountCount < MAX_ACCOUNTS,
+  };
+}
 
 interface UserRow {
   id: string;
@@ -44,19 +62,34 @@ interface UserRow {
 export const onRequestGet = async (context: {request: Request; env: CloudflareEnv}) => {
   const {request, env} = context;
   if (!env.DB) {
-    return jsonResponse({configured: false, authenticated: false, user: null});
+    return jsonResponse({
+      configured: false,
+      authenticated: false,
+      user: null,
+      registrationOpen: true,
+      maxAccounts: MAX_ACCOUNTS,
+    });
   }
 
   try {
     await ensureD1Schema(env.DB);
+    const regStatus = await getAccountRegistrationStatus(env.DB);
     const user = await getAuthenticatedDriver(request, env.DB);
     if (!user) {
-      return jsonResponse({configured: true, authenticated: false, user: null});
+      return jsonResponse({
+        configured: true,
+        authenticated: false,
+        user: null,
+        registrationOpen: regStatus.registrationOpen,
+        maxAccounts: regStatus.maxAccounts,
+      });
     }
     return jsonResponse({
       configured: true,
       authenticated: true,
       user: {email: user.email, createdAt: user.createdAt},
+      registrationOpen: regStatus.registrationOpen,
+      maxAccounts: regStatus.maxAccounts,
     });
   } catch {
     return jsonResponse({error: 'Unable to verify session.'}, 500);
@@ -247,6 +280,18 @@ export const onRequestPost = async (context: {request: Request; env: CloudflareE
         );
       }
 
+      const regStatus = await getAccountRegistrationStatus(env.DB);
+      if (!regStatus.registrationOpen) {
+        return jsonResponse(
+          {
+            error: `Account limit reached (maximum ${MAX_ACCOUNTS} accounts allowed). Please sign in.`,
+            limitReached: true,
+            registrationOpen: false,
+          },
+          403
+        );
+      }
+
       const id = `u_${generateRandomHex(16)}`;
       const syncKey = `USR-${generateRandomHex(16).toUpperCase()}`;
       const createdAt = new Date().toISOString();
@@ -258,7 +303,9 @@ export const onRequestPost = async (context: {request: Request; env: CloudflareE
         `INSERT INTO driver_users (
            id, email, password_hash, password_salt, sync_key,
            recovery_hash, recovery_salt, failed_reset_count, reset_locked_until, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)`
+         )
+         SELECT ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?
+         WHERE (SELECT COUNT(*) FROM driver_users) < ?`
       )
         .bind(
           id,
@@ -268,10 +315,26 @@ export const onRequestPost = async (context: {request: Request; env: CloudflareE
           syncKey,
           recoveryHashed.hashHex,
           recoveryHashed.saltHex,
-          createdAt
+          createdAt,
+          MAX_ACCOUNTS
         )
         .run();
 
+      const inserted = await env.DB.prepare('SELECT id FROM driver_users WHERE id = ?')
+        .bind(id)
+        .first<{id: string}>();
+      if (!inserted) {
+        return jsonResponse(
+          {
+            error: `Account limit reached (maximum ${MAX_ACCOUNTS} accounts allowed). Please sign in.`,
+            limitReached: true,
+            registrationOpen: false,
+          },
+          403
+        );
+      }
+
+      const nextStatus = await getAccountRegistrationStatus(env.DB);
       const session = await createDriverSession(env.DB, id);
       return jsonResponse(
         {
@@ -279,6 +342,8 @@ export const onRequestPost = async (context: {request: Request; env: CloudflareE
           token: session.token,
           user: {email, createdAt},
           recoveryCode,
+          registrationOpen: nextStatus.registrationOpen,
+          maxAccounts: nextStatus.maxAccounts,
         },
         201,
         {'Set-Cookie': buildSessionCookieHeader(session.token, request)}

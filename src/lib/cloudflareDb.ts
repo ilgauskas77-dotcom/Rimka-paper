@@ -6,6 +6,8 @@ const SYNC_KEY_RE = /^[A-Za-z0-9_-]{6,64}$/;
 
 export type CloudSyncStatus = 'unconfigured' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
+export const MAX_CLOUD_ACCOUNTS = 3;
+
 export interface CloudUser {
   email: string;
   createdAt?: string;
@@ -94,6 +96,8 @@ export async function checkCloudflareDbHealth(): Promise<boolean> {
 export async function getCloudSession(): Promise<{
   configured: boolean;
   user: CloudUser | null;
+  registrationOpen: boolean;
+  maxAccounts: number;
 }> {
   try {
     const res = await fetch('/api/auth', {
@@ -102,20 +106,43 @@ export async function getCloudSession(): Promise<{
       credentials: 'include',
       headers: buildApiHeaders(false),
     });
-    if (!res.ok) return {configured: false, user: null};
+    if (!res.ok) {
+      return {
+        configured: false,
+        user: null,
+        registrationOpen: true,
+        maxAccounts: MAX_CLOUD_ACCOUNTS,
+      };
+    }
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return {configured: false, user: null};
+    if (!ct.includes('application/json')) {
+      return {
+        configured: false,
+        user: null,
+        registrationOpen: true,
+        maxAccounts: MAX_CLOUD_ACCOUNTS,
+      };
+    }
     const data = (await res.json()) as {
       configured?: boolean;
       authenticated?: boolean;
       user?: CloudUser | null;
+      registrationOpen?: boolean;
+      maxAccounts?: number;
     };
     return {
       configured: Boolean(data.configured),
       user: data.authenticated && data.user?.email ? data.user : null,
+      registrationOpen: data.registrationOpen !== false,
+      maxAccounts: typeof data.maxAccounts === 'number' ? data.maxAccounts : MAX_CLOUD_ACCOUNTS,
     };
   } catch {
-    return {configured: false, user: null};
+    return {
+      configured: false,
+      user: null,
+      registrationOpen: true,
+      maxAccounts: MAX_CLOUD_ACCOUNTS,
+    };
   }
 }
 
@@ -124,7 +151,8 @@ async function submitAuth(
   email: string,
   password: string
 ): Promise<
-  {ok: true; user: CloudUser; recoveryCode?: string} | {ok: false; error: string}
+  | {ok: true; user: CloudUser; recoveryCode?: string; registrationOpen?: boolean}
+  | {ok: false; error: string; limitReached?: boolean}
 > {
   try {
     const res = await fetch('/api/auth', {
@@ -146,15 +174,26 @@ async function submitAuth(
       token?: string;
       user?: CloudUser;
       recoveryCode?: string;
+      registrationOpen?: boolean;
+      limitReached?: boolean;
       error?: string;
     };
     if (!res.ok || !data.ok || !data.user?.email) {
-      return {ok: false, error: data.error || 'Authentication failed. Please try again.'};
+      return {
+        ok: false,
+        error: data.error || 'Authentication failed. Please try again.',
+        limitReached: Boolean(data.limitReached),
+      };
     }
     if (typeof data.token === 'string' && data.token.length >= 20) {
       inMemoryAuthToken = data.token;
     }
-    return {ok: true, user: data.user, recoveryCode: data.recoveryCode};
+    return {
+      ok: true,
+      user: data.user,
+      recoveryCode: data.recoveryCode,
+      registrationOpen: data.registrationOpen,
+    };
   } catch {
     return {ok: false, error: 'Network error. Please check your connection and try again.'};
   }

@@ -27,6 +27,8 @@ interface AccountModalProps {
   cloudConnected: boolean;
   cloudStatus: CloudSyncStatus;
   lastSyncedAt: string | null;
+  registrationOpen?: boolean;
+  maxAccounts?: number;
   onLogin: (email: string, password: string) => Promise<{ok: true} | {ok: false; error: string}>;
   onRegister: (
     email: string,
@@ -51,6 +53,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   cloudConnected,
   cloudStatus,
   lastSyncedAt,
+  registrationOpen = true,
+  maxAccounts = 3,
   onLogin,
   onRegister,
   onResetPassword,
@@ -141,6 +145,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (mode === 'register' && !registrationOpen) {
+      setError(`Account limit reached (maximum ${maxAccounts} accounts allowed). Please sign in.`);
       return;
     }
     if (mode === 'register' && password !== confirmPassword) {
@@ -465,6 +473,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       Create Account
                     </button>
                   </div>
+
+                  {mode === 'register' && !registrationOpen && (
+                    <div className="rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-[11px] leading-snug text-amber-900 dark:text-amber-200">
+                      Account limit reached (maximum {maxAccounts} accounts). Please sign in with an
+                      existing account.
+                    </div>
+                  )}
+                  {mode === 'register' && registrationOpen && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Maximum {maxAccounts} different accounts can be created.
+                    </p>
+                  )}
                 </>
               )}
 
@@ -607,7 +627,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || !cloudConnected}
+                  disabled={busy || !cloudConnected || (mode === 'register' && !registrationOpen)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
                 >
                   {mode === 'register' ? (

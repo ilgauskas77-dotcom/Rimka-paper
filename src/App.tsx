@@ -32,6 +32,7 @@ import {useAppAutoUpdate, useOnlineStatus, usePWAInstall} from './hooks/usePWAIn
 import {
   CloudSyncStatus,
   CloudUser,
+  MAX_CLOUD_ACCOUNTS,
   checkCloudflareDbHealth,
   getCloudSession,
   getLastSyncTimestamp,
@@ -248,6 +249,7 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [cloudConnected, setCloudConnected] = useState<boolean>(false);
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('unconfigured');
+  const [registrationOpen, setRegistrationOpen] = useState<boolean>(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastSyncTimestamp());
   const syncTimerRef = useRef<number | null>(null);
   const skipNextAutoPushRef = useRef(true);
@@ -421,6 +423,7 @@ export default function App() {
       setCloudStatus('idle');
       const session = await getCloudSession();
       if (!alive) return;
+      setRegistrationOpen(session.registrationOpen);
       if (session.user) {
         setCloudUser(session.user);
         setCloudStatus('syncing');
@@ -507,8 +510,20 @@ export default function App() {
       email: string,
       password: string
     ): Promise<{ok: true; recoveryCode?: string} | {ok: false; error: string}> => {
+      if (!registrationOpen) {
+        return {
+          ok: false,
+          error: `Account limit reached (maximum ${MAX_CLOUD_ACCOUNTS} accounts allowed). Please sign in.`,
+        };
+      }
       const res = await registerCloudAccount(email, password);
-      if (!res.ok) return res;
+      if (!res.ok) {
+        if (res.limitReached) setRegistrationOpen(false);
+        return res;
+      }
+      if (typeof res.registrationOpen === 'boolean') {
+        setRegistrationOpen(res.registrationOpen);
+      }
       setCloudUser(res.user);
       setCloudStatus('syncing');
       try {
@@ -519,7 +534,7 @@ export default function App() {
       }
       return {ok: true, recoveryCode: res.recoveryCode};
     },
-    [profile, timesheets]
+    [profile, timesheets, registrationOpen]
   );
 
   const handleResetPasswordCloud = useCallback(
@@ -1038,6 +1053,8 @@ export default function App() {
                   cloudConnected={cloudConnected}
                   lastSyncedAt={lastSyncedAt}
                   cloudUser={cloudUser}
+                  registrationOpen={registrationOpen}
+                  maxAccounts={MAX_CLOUD_ACCOUNTS}
                   onPushCloud={handlePushCloud}
                   onPullCloud={handlePullCloud}
                   onLoginCloud={handleLoginCloud}
@@ -1543,6 +1560,8 @@ export default function App() {
             cloudConnected={cloudConnected}
             cloudStatus={cloudStatus}
             lastSyncedAt={lastSyncedAt}
+            registrationOpen={registrationOpen}
+            maxAccounts={MAX_CLOUD_ACCOUNTS}
             onLogin={handleLoginCloud}
             onRegister={handleRegisterCloud}
             onResetPassword={handleResetPasswordCloud}
