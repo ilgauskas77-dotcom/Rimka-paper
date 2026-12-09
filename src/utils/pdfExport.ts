@@ -156,7 +156,7 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.text(`Sun ${formatIsoToUKDate(snapToSundayISO(sheet.weekCommencing))}`, marginX + 37.5, 43.1);
 
   // 11 Exact Columns summing to contentW = 261mm
-  const colWidths = [15.5, 15.5, 18.5, 15.5, 22.5, 14.5, 15.5, 36.5, 31.5, 32, 44];
+  const colWidths = [15, 15, 20.5, 15, 24.5, 14.5, 15, 35.5, 30.5, 31.5, 44];
   const colX: number[] = [];
   let runX = marginX;
   for (const w of colWidths) {
@@ -252,9 +252,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
         cellPadding: {top: 1.2, right: 1.0, bottom: 1.5, left: 1.2},
       },
       1: {cellWidth: colWidths[1], fontSize: 13.5},
-      2: {cellWidth: colWidths[2], fontSize: 9.8, halign: 'center', cellPadding: {top: 1.2, right: 0.6, bottom: 1.2, left: 0.6}},
+      2: {cellWidth: colWidths[2], fontSize: 13.5, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
       3: {cellWidth: colWidths[3], fontSize: 13.5},
-      4: {cellWidth: colWidths[4], fontSize: 10.5, halign: 'center', cellPadding: {top: 1.2, right: 0.6, bottom: 1.2, left: 0.6}},
+      4: {cellWidth: colWidths[4], fontSize: 13.5, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
       5: {cellWidth: colWidths[5], fontSize: 12.2},
       6: {cellWidth: colWidths[6], fontSize: 10.2},
       7: {cellWidth: colWidths[7], fontSize: 13.0, cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.4}},
@@ -294,17 +294,14 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.rect(colX[4], gridBottomY, colWidths[4], totH);
   if (totals.totalNetMinutes > 0) {
     doc.setFont('times', 'normal');
-    doc.setFontSize(11.0);
+    doc.setFontSize(14);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + colWidths[4] / 2, gridBottomY + totH - 1.5, {
-      align: 'center',
-      maxWidth: colWidths[4] - 1.6,
-    });
+    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + 1.0, gridBottomY + totH - 1.5);
   }
 
   // 3) "TOTAL POA and additional breaks" label box (spans right half of col 8 + col 9, exact Photo 1 width)
   const poaLabelX = colX[8] + colWidths[8] * 0.5;
-  const poaLabelW = colWidths[8] * 0.5 + colWidths[9]; // 48mm
+  const poaLabelW = colWidths[8] * 0.5 + colWidths[9];
   doc.rect(poaLabelX, gridBottomY, poaLabelW, totH);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.0);
@@ -318,7 +315,7 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.rect(colX[10], gridBottomY, colWidths[10], totH);
   if (totals.totalPoaMinutes > 0) {
     doc.setFont('times', 'normal');
-    doc.setFontSize(13.5);
+    doc.setFontSize(14);
     doc.setTextColor(44, 65, 96);
     doc.text(formatDuration(totals.totalPoaMinutes), colX[10] + 1.8, gridBottomY + totH - 1.5);
   }
@@ -484,7 +481,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
   ];
 
   // Exact 14 column widths summing strictly to 269.0mm
-  const colW = [13.5, 14.5, 86.5, 11.5, 11.5, 8, 8, 15.5, 15.5, 22.5, 19.5, 8, 8, 26.5];
+  const colW = [13.5, 14.5, 85.5, 11.5, 11.5, 8, 8, 15.5, 15.5, 22.5, 20.5, 8, 8, 26.5];
 
   autoTable(doc, {
     startY: tableStartY,
@@ -583,7 +580,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
       7: {cellWidth: colW[7], fontSize: 9.0},
       8: {cellWidth: colW[8], fontSize: 9.0},
       9: {cellWidth: colW[9], fontSize: 8.0},
-      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 7.8, cellPadding: {top: 1.5, right: 0.6, bottom: 1.5, left: 0.6}},
+      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 9.0, cellPadding: {top: 1.5, right: 0.6, bottom: 1.5, left: 0.6}},
       11: {cellWidth: colW[11], fontStyle: 'bold', fontSize: 9.0},
       12: {cellWidth: colW[12], fontStyle: 'bold', fontSize: 9.0},
       13: {cellWidth: colW[13], fontSize: 8.0},
