@@ -10,8 +10,10 @@ import {
   calculateDutyMinutes,
   calculateNetMinutes,
   calculateWeeklyTotals,
+  formatDuration,
   formatIsoToUKDate,
-  formatMinutes,
+  normalizeDurationInput,
+  snapToSundayISO,
 } from './time';
 
 function safeFilePart(value: string): string {
@@ -151,7 +153,7 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
 
   doc.text('Week Commencing', marginX, 43.3);
   doc.line(marginX + 31.5, 44.4, marginX + 99.5, 44.4);
-  doc.text(formatIsoToUKDate(sheet.weekCommencing), marginX + 37.5, 43.1);
+  doc.text(`Sun ${formatIsoToUKDate(snapToSundayISO(sheet.weekCommencing))}`, marginX + 37.5, 43.1);
 
   // 11 Exact Columns summing to contentW = 261mm
   const colWidths = [16, 16, 16, 16, 20, 16, 16, 37, 32, 32, 44];
@@ -165,18 +167,22 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   const bodyRows = DAY_KEYS.map((key) => {
     const d = sheet.days[key];
     const net = calculateNetMinutes(d);
+    const breakText = d.breakTaken?.includes(':')
+      ? normalizeDurationInput(d.breakTaken)
+      : d.breakTaken || '';
+    const poaText = d.poa?.includes(':') ? normalizeDurationInput(d.poa) : d.poa || '';
     return [
       DAY_LABELS_ACE[key],
       d.startTime || '',
-      d.breakTaken || '',
+      breakText,
       d.finishTime || '',
-      net !== null ? formatMinutes(net) : '',
+      net !== null ? formatDuration(net) : '',
       d.nightOutAce || '',
       d.customerExpenses || '',
       d.customerName || '',
       d.customerSignature || '',
       d.otherComments || '',
-      d.poa || '',
+      poaText,
     ];
   });
 
@@ -237,9 +243,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
         cellPadding: {top: 1.2, right: 1.0, bottom: 1.5, left: 1.2},
       },
       1: {cellWidth: colWidths[1], fontSize: 13.5},
-      2: {cellWidth: colWidths[2], fontSize: 13.5},
+      2: {cellWidth: colWidths[2], fontSize: 10.8, cellPadding: {top: 1.2, right: 0.8, bottom: 1.2, left: 0.9}},
       3: {cellWidth: colWidths[3], fontSize: 13.5},
-      4: {cellWidth: colWidths[4], fontSize: 13.5},
+      4: {cellWidth: colWidths[4], fontSize: 11.6, cellPadding: {top: 1.2, right: 0.9, bottom: 1.2, left: 1.0}},
       5: {cellWidth: colWidths[5], fontSize: 12.2},
       6: {cellWidth: colWidths[6], fontSize: 10.2},
       7: {cellWidth: colWidths[7], fontSize: 13.0, cellPadding: {top: 1.2, right: 1.4, bottom: 1.2, left: 1.4}},
@@ -279,9 +285,11 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.rect(colX[4], gridBottomY, colWidths[4], totH);
   if (totals.totalNetMinutes > 0) {
     doc.setFont('times', 'normal');
-    doc.setFontSize(14);
+    doc.setFontSize(12.2);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatMinutes(totals.totalNetMinutes), colX[4] + 1.2, gridBottomY + totH - 1.5);
+    doc.text(formatDuration(totals.totalNetMinutes), colX[4] + 1.0, gridBottomY + totH - 1.5, {
+      maxWidth: colWidths[4] - 2.0,
+    });
   }
 
   // 3) "TOTAL POA and additional breaks" label box (spans right half of col 8 + col 9, exact Photo 1 width)
@@ -300,9 +308,9 @@ function renderAcePage(doc: jsPDF, sheet: WeeklyTimesheet) {
   doc.rect(colX[10], gridBottomY, colWidths[10], totH);
   if (totals.totalPoaMinutes > 0) {
     doc.setFont('times', 'normal');
-    doc.setFontSize(14);
+    doc.setFontSize(13.5);
     doc.setTextColor(44, 65, 96);
-    doc.text(formatMinutes(totals.totalPoaMinutes), colX[10] + 1.8, gridBottomY + totH - 1.5);
+    doc.text(formatDuration(totals.totalPoaMinutes), colX[10] + 1.8, gridBottomY + totH - 1.5);
   }
 
   // Footer instructions & signature line (exact Photo 1 vertical rhythm)
@@ -445,7 +453,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
       d.startTime || '',
       d.finishTime || '',
       d.fuelAdblue || '',
-      duty !== null ? formatMinutes(duty) : '',
+      duty !== null ? formatDuration(duty) : '',
       d.nightOutBaarda === 'Y' ? 'Y' : '',
       d.nightOutBaarda === 'N' ? 'N' : '',
       d.baardaExpenses || '',
@@ -565,7 +573,7 @@ function renderBaardaPage(doc: jsPDF, sheet: WeeklyTimesheet) {
       7: {cellWidth: colW[7], fontSize: 9.0},
       8: {cellWidth: colW[8], fontSize: 9.0},
       9: {cellWidth: colW[9], fontSize: 8.0},
-      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 9.1},
+      10: {cellWidth: colW[10], fontStyle: 'bold', fontSize: 8.2, cellPadding: {top: 1.5, right: 0.7, bottom: 1.5, left: 0.7}},
       11: {cellWidth: colW[11], fontStyle: 'bold', fontSize: 9.0},
       12: {cellWidth: colW[12], fontStyle: 'bold', fontSize: 9.0},
       13: {cellWidth: colW[13], fontSize: 8.0},
@@ -745,7 +753,7 @@ export function buildWeekShareMeta(sheet: WeeklyTimesheet): {
     `Weekly Timesheet & Daily Vehicle Log`,
     `Week Commencing: ${ukDate}`,
     `Driver: ${driver}${reg}`,
-    `Days worked: ${totals.workedDays} | Net Hours: ${formatMinutes(totals.totalNetMinutes, '0:00')} | Duty: ${formatMinutes(totals.totalDutyMinutes, '0:00')} | POA & Breaks: ${formatMinutes(totals.totalPoaMinutes, '0:00')}`,
+    `Days worked: ${totals.workedDays} | Net Hours: ${formatDuration(totals.totalNetMinutes, '0m')} | Duty: ${formatDuration(totals.totalDutyMinutes, '0m')} | POA & Breaks: ${formatDuration(totals.totalPoaMinutes, '0m')}`,
     totals.nightOutsAce > 0 ? `Night outs: ${totals.nightOutsAce}` : '',
     totals.mileageDelta !== null ? `Mileage: ${totals.mileageDelta.toLocaleString()} mi` : '',
     '',

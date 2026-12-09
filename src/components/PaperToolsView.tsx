@@ -21,7 +21,7 @@ import type {UpdateCheckResult} from '../hooks/usePWAInstall';
 import {CloudSyncStatus, CloudUser} from '../lib/cloudflareDb';
 import {DriverProfile, FIELD_LIMITS, WeeklyTimesheet} from '../types/timesheet';
 import {COPY} from '../utils/i18n';
-import {formatIsoToUKDate, normalizeTimeInput, sanitizeTimeInput} from '../utils/time';
+import {formatIsoToUKDate, normalizeDurationInput, sanitizeDurationInput} from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
 import {APP_VERSION} from '../version';
 import {AccountModal} from './AccountModal';
@@ -348,15 +348,15 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
                     </label>
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode="text"
                       maxLength={FIELD_LIMITS.timeStr}
                       value={draft.defaultBreak}
-                      placeholder="0:45"
+                      placeholder="45m"
                       onChange={(e) =>
-                        updateDraft({...draft, defaultBreak: sanitizeTimeInput(e.target.value)})
+                        updateDraft({...draft, defaultBreak: sanitizeDurationInput(e.target.value)})
                       }
                       onBlur={() => {
-                        const norm = normalizeTimeInput(draft.defaultBreak);
+                        const norm = normalizeDurationInput(draft.defaultBreak);
                         if (norm !== draft.defaultBreak) {
                           updateDraft({...draft, defaultBreak: norm});
                         }

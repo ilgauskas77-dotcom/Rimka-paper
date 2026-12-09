@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ArrowDown,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Lock,
   Maximize2,
@@ -23,16 +25,20 @@ import {
   createEmptyDay,
 } from '../types/timesheet';
 import {
+  addDaysToISO,
   applyDayDefaultsOnEdit,
   calculateDutyMinutes,
   calculateNetMinutes,
   calculateWeeklyTotals,
+  formatDuration,
   formatIsoToUKDate,
-  formatMinutes,
   getDayDateDDMM,
   getTodayDDMM,
+  normalizeDurationInput,
   normalizeTimeInput,
+  sanitizeDurationInput,
   sanitizeTimeInput,
+  snapToSundayISO,
 } from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
 import {SignatureModal} from './SignaturePad';
@@ -55,8 +61,11 @@ type FillableDayField =
   | 'fuelAdblue'
   | 'baardaExpenses';
 
-const isTimeFillField = (field: FillableDayField): boolean =>
-  field === 'startTime' || field === 'breakTaken' || field === 'finishTime' || field === 'poa';
+const isClockFillField = (field: FillableDayField): boolean =>
+  field === 'startTime' || field === 'finishTime';
+
+const isDurationFillField = (field: FillableDayField): boolean =>
+  field === 'breakTaken' || field === 'poa';
 
 const SHEET_W = 1122;
 
@@ -465,11 +474,12 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
   ) => {
     if (isLocked) return;
     if (key === 'weekCommencing' && typeof value === 'string') {
+      const sundayValue = snapToSundayISO(value);
       const nextDays = {...sheet.days};
       for (const dk of DAY_KEYS) {
-        nextDays[dk] = {...nextDays[dk], date: getDayDateDDMM(value, dk)};
+        nextDays[dk] = {...nextDays[dk], date: getDayDateDDMM(sundayValue, dk)};
       }
-      commitSheet({...sheet, weekCommencing: value, days: nextDays}, 'discrete:weekCommencing');
+      commitSheet({...sheet, weekCommencing: sundayValue, days: nextDays}, 'discrete:weekCommencing');
       return;
     }
     commitSheet({...sheet, [key]: value}, discrete ? `discrete:${String(key)}` : String(key));
@@ -494,12 +504,25 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
 
   const handleTimeBlur = (
     dayKey: DayKey,
-    field: 'startTime' | 'breakTaken' | 'finishTime' | 'poa'
+    field: 'startTime' | 'finishTime'
   ) => {
     if (isLocked) return;
     const raw = sheet.days[dayKey][field];
     if (!raw.trim()) return;
     const normalized = normalizeTimeInput(raw);
+    if (normalized !== raw) {
+      updateDay(dayKey, {[field]: normalized});
+    }
+  };
+
+  const handleDurationBlur = (
+    dayKey: DayKey,
+    field: 'breakTaken' | 'poa'
+  ) => {
+    if (isLocked) return;
+    const raw = sheet.days[dayKey][field];
+    if (!raw.trim()) return;
+    const normalized = normalizeDurationInput(raw);
     if (normalized !== raw) {
       updateDay(dayKey, {[field]: normalized});
     }
@@ -630,7 +653,11 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
     if (!trimmed) return;
     e.preventDefault();
     e.stopPropagation();
-    const valueToCopy = isTimeFillField(field) ? normalizeTimeInput(trimmed) : rawValue;
+    const valueToCopy = isClockFillField(field)
+      ? normalizeTimeInput(trimmed)
+      : isDurationFillField(field)
+      ? normalizeDurationInput(trimmed)
+      : rawValue;
     const initial = {
       form,
       field,
@@ -755,21 +782,48 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                 className={`${underlineInputCls} flex-1 max-w-[300px] pb-0.5 px-2 text-[14px]`}
               />
             </label>
-            <label className="flex items-end gap-4">
+            <div className="flex items-end gap-4">
               <span className="text-[13px] w-32 shrink-0">Week Commencing</span>
-              <div className="flex-1 max-w-[300px] min-w-0 flex items-center gap-2 border-b border-black pb-0.5 px-2">
-                <input
-                  type="date"
-                  disabled={isLocked}
-                  value={sheet.weekCommencing}
-                  onChange={(e) => updateField('weekCommencing', e.target.value)}
-                  className="paper-input min-w-0 bg-transparent text-[#1e3a5f] font-mono lining-nums text-[13px] tabular-nums focus:outline-none cursor-pointer disabled:cursor-default"
-                />
-                <span className="text-[11px] text-slate-500 font-mono tabular-nums ml-auto shrink-0">
-                  {formatIsoToUKDate(sheet.weekCommencing)}
+              <div className="flex-1 max-w-[300px] min-w-0 flex items-center justify-between gap-2 border-b border-black pb-0.5 px-1">
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'weekCommencing',
+                        addDaysToISO(snapToSundayISO(sheet.weekCommencing), -7),
+                        true
+                      )
+                    }
+                    aria-label="Previous week"
+                    title="Previous week"
+                    className="no-print w-6 h-6 inline-flex items-center justify-center rounded text-slate-700 hover:bg-sky-100/80 active:bg-sky-200/70 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                )}
+                <span className="flex-1 text-center text-[#1e3a5f] font-mono lining-nums text-[13.5px] font-semibold tabular-nums whitespace-nowrap">
+                  Sun {formatIsoToUKDate(snapToSundayISO(sheet.weekCommencing))}
                 </span>
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        'weekCommencing',
+                        addDaysToISO(snapToSundayISO(sheet.weekCommencing), 7),
+                        true
+                      )
+                    }
+                    aria-label="Next week"
+                    title="Next week"
+                    className="no-print w-6 h-6 inline-flex items-center justify-center rounded text-slate-700 hover:bg-sky-100/80 active:bg-sky-200/70 transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-            </label>
+            </div>
           </div>
 
           <div className="col-span-5 text-[11.5px] leading-[1.42] pl-4">
@@ -890,20 +944,20 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode="text"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.breakTaken}
-                      placeholder={profile.defaultBreak || '0:45'}
+                      placeholder={profile.defaultBreak || '45m'}
                       aria-label={`${DAY_LABELS_ACE[key]} Break Taken`}
-                      onChange={(e) => updateDay(key, {breakTaken: sanitizeTimeInput(e.target.value)})}
+                      onChange={(e) => updateDay(key, {breakTaken: sanitizeDurationInput(e.target.value)})}
                       onFocus={() => handleCellFocus('ace', dayIdx, 'breakTaken')}
                       onBlur={() => {
-                        handleTimeBlur(key, 'breakTaken');
+                        handleDurationBlur(key, 'breakTaken');
                         handleCellBlur('ace', dayIdx, 'breakTaken');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-1 text-[13.5px]`}
+                      className={`${numericCellInputCls} h-[50px] px-1 text-[12px] whitespace-nowrap`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'breakTaken', d.breakTaken)}
                   </td>
@@ -934,8 +988,8 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'finishTime', d.finishTime)}
                   </td>
-                  <td className="border border-black h-[52px] px-1.5 py-1 bg-slate-50/60 text-[13.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold align-middle overflow-hidden">
-                    {net !== null ? formatMinutes(net) : ''}
+                  <td className="border border-black h-[52px] px-1 py-1 bg-slate-50/60 text-[12.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-semibold align-middle overflow-hidden whitespace-nowrap">
+                    {net !== null ? formatDuration(net) : ''}
                   </td>
                   <td className="border border-black h-[52px] p-0 align-middle overflow-hidden">
                     <button
@@ -1059,20 +1113,20 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                   >
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode="text"
                       enterKeyHint="next"
                       disabled={isLocked}
                       maxLength={FIELD_LIMITS.timeStr}
                       value={d.poa}
-                      placeholder="0:00"
+                      placeholder="0m"
                       aria-label={`${DAY_LABELS_ACE[key]} POA`}
-                      onChange={(e) => updateDay(key, {poa: sanitizeTimeInput(e.target.value)})}
+                      onChange={(e) => updateDay(key, {poa: sanitizeDurationInput(e.target.value)})}
                       onFocus={() => handleCellFocus('ace', dayIdx, 'poa')}
                       onBlur={() => {
-                        handleTimeBlur(key, 'poa');
+                        handleDurationBlur(key, 'poa');
                         handleCellBlur('ace', dayIdx, 'poa');
                       }}
-                      className={`${numericCellInputCls} h-[50px] px-2 text-[13.5px]`}
+                      className={`${numericCellInputCls} h-[50px] px-2 text-[13px]`}
                     />
                     {renderFillOverlayAndHandle('ace', dayIdx, 'poa', d.poa)}
                   </td>
@@ -1085,15 +1139,15 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
               <td className="border border-black px-1 py-1 text-center font-bold text-[10.5px] align-top">
                 Total<br />Hours
               </td>
-              <td className="border border-black px-1.5 py-1 text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60">
-                {totals.totalNetMinutes > 0 ? formatMinutes(totals.totalNetMinutes) : ''}
+              <td className="border border-black px-1 py-1 text-[13px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap overflow-hidden">
+                {totals.totalNetMinutes > 0 ? formatDuration(totals.totalNetMinutes) : ''}
               </td>
               <td colSpan={4} />
               <td className="border border-black px-1 py-1 text-center font-bold text-[10px] align-top leading-tight">
                 TOTAL POA and additional<br />breaks
               </td>
-              <td className="border border-black px-2 py-1 text-[14.5px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60">
-                {totals.totalPoaMinutes > 0 ? formatMinutes(totals.totalPoaMinutes) : ''}
+              <td className="border border-black px-2 py-1 text-[14px] text-[#1e3a5f] font-mono lining-nums tabular-nums font-bold align-middle bg-slate-50/60 whitespace-nowrap">
+                {totals.totalPoaMinutes > 0 ? formatDuration(totals.totalPoaMinutes) : ''}
               </td>
             </tr>
           </tbody>
@@ -1511,8 +1565,8 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       />
                       {renderFillOverlayAndHandle('baarda', dayIdx, 'fuelAdblue', d.fuelAdblue)}
                     </td>
-                    <td className="border border-black h-[50px] px-0.5 py-1 text-center font-mono lining-nums tabular-nums font-bold text-[#1e3a5f] bg-slate-50/70 align-middle text-[12px] overflow-hidden">
-                      {duty !== null ? formatMinutes(duty) : ''}
+                    <td className="border border-black h-[50px] px-0.5 py-1 text-center font-mono lining-nums tabular-nums font-bold text-[#1e3a5f] bg-slate-50/70 align-middle text-[11px] whitespace-nowrap overflow-hidden">
+                      {duty !== null ? formatDuration(duty) : ''}
                     </td>
                     <td className="border border-black h-[50px] p-0 align-middle overflow-hidden">
                       <button

@@ -94,10 +94,11 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 sinchronizuojami tarp abiejų formų automatiškai.
               </li>
               <li>
-                Į laikų langelius veskite skaičius (pvz. <UiKey>0530</UiKey> arba{' '}
-                <UiKey>5:30</UiKey>) — paspaudus <UiKey>Enter</UiKey> / <UiKey>Next</UiKey> laikas
-                suformatuojamas pats ir žymeklis peršoka į kitą langelį. Teksto langeliuose
-                galite diktuoti balsu per telefono klaviatūros mikrofoną.
+                Į Start/Finish langelius veskite laiką su dvitaškiu (pvz. <UiKey>0530</UiKey> →{' '}
+                <UiKey>5:30</UiKey>), o į Break / POA – trukmę be dvitaškio (pvz.{' '}
+                <UiKey>45m</UiKey> arba <UiKey>1h 15m</UiKey>). Paspaudus <UiKey>Enter</UiKey> /{' '}
+                <UiKey>Next</UiKey> reikšmė suformatuojama automatiškai ir žymeklis peršoka į kitą
+                langelį. Teksto langeliuose galite diktuoti balsu per telefono klaviatūros mikrofoną.
               </li>
               <li>
                 Įvedę reikšmę į langelį (pvz. pirmadienio valandas), jo dešiniajame apatiniame kampe

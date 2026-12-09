@@ -2,7 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Copy, FileDown, FolderOpen, Plus, Search, Sparkles, Trash2} from 'lucide-react';
 import {DAY_KEYS, TimesheetStatus, WeeklyTimesheet} from '../types/timesheet';
 import {COPY} from '../utils/i18n';
-import {calculateWeeklyTotals, formatIsoToUKDate, formatMinutes} from '../utils/time';
+import {calculateWeeklyTotals, formatDuration, formatIsoToUKDate} from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
 
 interface ArchiveViewProps {
@@ -166,10 +166,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <div className="text-right font-mono tabular-nums pr-1">
                         <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                          {formatMinutes(totals.totalNetMinutes, '0:00')}
+                          {formatDuration(totals.totalNetMinutes, '0m')}
                         </div>
                         <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                          POA {formatMinutes(totals.totalPoaMinutes, '0:00')}
+                          POA {formatDuration(totals.totalPoaMinutes, '0m')}
                         </div>
                       </div>
                       <button
@@ -252,13 +252,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         {s.vehicleReg || '—'}
                       </td>
                       <td className="py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
-                        {formatMinutes(totals.totalNetMinutes, '0:00')}
+                        {formatDuration(totals.totalNetMinutes, '0m')}
                       </td>
                       <td className="hidden md:table-cell py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {formatMinutes(totals.totalDutyMinutes, '0:00')}
+                        {formatDuration(totals.totalDutyMinutes, '0m')}
                       </td>
                       <td className="py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                        {formatMinutes(totals.totalPoaMinutes, '0:00')}
+                        {formatDuration(totals.totalPoaMinutes, '0m')}
                       </td>
                       <td className="hidden md:table-cell py-2 px-2.5 lg:px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {totals.mileageDelta !== null

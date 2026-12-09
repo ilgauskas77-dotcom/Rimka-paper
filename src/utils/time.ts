@@ -11,7 +11,7 @@ import {
 } from '../types/timesheet';
 
 /**
- * Parse a duration or clock string like "5:30", "05:30", "17:30", or "0:45" into minutes.
+ * Parse a clock string like "5:30", "05:30", or "17:30" into minutes.
  * Returns null when empty or invalid.
  */
 export function parseTimeToMinutes(value: string): number | null {
@@ -24,6 +24,40 @@ export function parseTimeToMinutes(value: string): number | null {
     if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
     return hours * 60 + minutes;
   }
+  return null;
+}
+
+/**
+ * Parse a duration string like "45m", "1h", "1h 15m", "11h 15m" (or legacy "0:45") into minutes.
+ * Returns null when empty or invalid.
+ */
+export function parseDurationToMinutes(value: string): number | null {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  const hmMatch = trimmed.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*m?)?$/);
+  if (hmMatch) {
+    const hours = Number(hmMatch[1]);
+    const mins = hmMatch[2] ? Number(hmMatch[2]) : 0;
+    if (Number.isNaN(hours) || Number.isNaN(mins) || mins > 59) return null;
+    return hours * 60 + mins;
+  }
+
+  const mOnlyMatch = trimmed.match(/^(\d{1,4})\s*m$/);
+  if (mOnlyMatch) {
+    const mins = Number(mOnlyMatch[1]);
+    return Number.isNaN(mins) ? null : mins;
+  }
+
+  const colonMatch = trimmed.match(/^(\d{1,2}):([0-5]\d)$/);
+  if (colonMatch) {
+    return Number(colonMatch[1]) * 60 + Number(colonMatch[2]);
+  }
+
+  if (/^\d{1,3}$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+
   return null;
 }
 
@@ -103,16 +137,90 @@ export function normalizeTimeInput(raw: string): string {
 }
 
 /**
- * Format total minutes into "H:MM" (e.g. 675 -> "11:15", 1500 -> "25:00", 360 -> "6:00").
+ * Format total minutes into duration text without colons (e.g. 45 -> "45m", 75 -> "1h 15m", 675 -> "11h 15m", 720 -> "12h").
  */
-export function formatMinutes(totalMinutes: number | null, emptyValue = ''): string {
+export function formatDuration(totalMinutes: number | null, emptyValue = ''): string {
   if (totalMinutes === null || Number.isNaN(totalMinutes) || totalMinutes < 0) {
     return emptyValue;
   }
   const rounded = Math.round(totalMinutes);
   const hours = Math.floor(rounded / 60);
   const mins = rounded % 60;
-  return `${hours}:${String(mins).padStart(2, '0')}`;
+  if (hours === 0) return `${mins}m`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}m`;
+}
+
+/**
+ * Restricts live typing in duration inputs ("45m", "1h 15m", "115", etc.).
+ */
+export function sanitizeDurationInput(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^0-9hm:.\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 10);
+}
+
+/**
+ * Normalizes flexible duration input ("45", "45m", "115", "1h 15m", "0:45") into "45m" / "1h 15m" / "2h" (no colons).
+ */
+export function normalizeDurationInput(raw: string): string {
+  const working = raw
+    .toLowerCase()
+    .replace(/[^0-9hm:.,;\s]/g, '')
+    .trim();
+  if (!working) return '';
+
+  const hmMatch = working.match(/^(\d{1,3})\s*h(?:\s*(\d{1,2})\s*m?)?$/);
+  if (hmMatch) {
+    const h = Number(hmMatch[1]);
+    const m = hmMatch[2] ? Number(hmMatch[2]) : 0;
+    if (!Number.isNaN(h) && !Number.isNaN(m) && m <= 59) {
+      return formatDuration(h * 60 + m);
+    }
+  }
+
+  const mOnlyMatch = working.match(/^(\d{1,4})\s*m$/);
+  if (mOnlyMatch) {
+    const mins = Number(mOnlyMatch[1]);
+    if (!Number.isNaN(mins)) return formatDuration(mins);
+  }
+
+  const sepCleaned = working.replace(/[.,;\s]+/g, ':');
+  if (/^\d{1,2}:\d{1,2}$/.test(sepCleaned)) {
+    const [hStr, mStr] = sepCleaned.split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (!Number.isNaN(h) && !Number.isNaN(m) && m <= 59) {
+      return formatDuration(h * 60 + m);
+    }
+  }
+
+  const digits = working.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits === '0') return '0m';
+  if (digits.length === 1) {
+    return formatDuration(Number(digits) * 60);
+  }
+  if (digits.length === 2) {
+    return formatDuration(Number(digits));
+  }
+  if (digits.length === 3 || digits.length === 4) {
+    const mPart = Number(digits.slice(-2));
+    const hPart = Number(digits.slice(0, -2));
+    if (mPart <= 59) {
+      return formatDuration(hPart * 60 + mPart);
+    }
+  }
+  return '';
+}
+
+/**
+ * Format total minutes into "H:MM" (kept only if needed for legacy callers).
+ */
+export function formatMinutes(totalMinutes: number | null, emptyValue = ''): string {
+  return formatDuration(totalMinutes, emptyValue);
 }
 
 /**
@@ -165,7 +273,7 @@ export function calculateDutyMinutes(day: DayEntry): number | null {
 export function calculateNetMinutes(day: DayEntry): number | null {
   const duty = calculateDutyMinutes(day);
   if (duty === null) return null;
-  const brk = parseTimeToMinutes(day.breakTaken) ?? 0;
+  const brk = parseDurationToMinutes(day.breakTaken) ?? 0;
   return Math.max(0, duty - brk);
 }
 
@@ -232,8 +340,8 @@ export function calculateWeeklyTotals(
     const day = days[key];
     const duty = calculateDutyMinutes(day);
     const net = calculateNetMinutes(day);
-    const brk = parseTimeToMinutes(day.breakTaken) ?? 0;
-    const poa = parseTimeToMinutes(day.poa) ?? 0;
+    const brk = parseDurationToMinutes(day.breakTaken) ?? 0;
+    const poa = parseDurationToMinutes(day.poa) ?? 0;
 
     if (duty !== null) {
       totalDutyMinutes += duty;
@@ -381,7 +489,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.thu = {
     date: '03/12',
     startTime: '5:30',
-    breakTaken: '0:45',
+    breakTaken: '45m',
     finishTime: '17:30',
     nightOutAce: 'YES',
     nightOutBaarda: 'Y',
@@ -389,7 +497,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
     customerName: 'BAARDA',
     customerSignature: '',
     otherComments: '',
-    poa: '2:00',
+    poa: '2h',
     route: 'YARD - RB - AYLSFORD - TEYNHAM',
     fridgeFront: '+1',
     fridgeRear: '+1',
@@ -401,7 +509,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
   days.fri = {
     date: '04/12',
     startTime: '3:30',
-    breakTaken: '0:45',
+    breakTaken: '45m',
     finishTime: '18:00',
     nightOutAce: 'YES',
     nightOutBaarda: 'N',
@@ -409,7 +517,7 @@ export function createSampleTimesheet(ownerId: string): WeeklyTimesheet {
     customerName: 'BAARDA',
     customerSignature: '',
     otherComments: '',
-    poa: '2:30',
+    poa: '2h 30m',
     route: 'TEYNHAM - SHERBURN - DARLINGTON - YARD',
     fridgeFront: '+10',
     fridgeRear: '+3',

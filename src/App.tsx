@@ -2,6 +2,8 @@ import {Suspense, lazy, useCallback, useEffect, useRef, useState} from 'react';
 import {
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eraser,
   Expand,
   FileSpreadsheet,
@@ -593,6 +595,22 @@ export default function App() {
     setNewWeekOpen(true);
   };
 
+  const handleStepActiveWeek = (deltaDays: number) => {
+    if (activeSheet.status === 'submitted') {
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const nextSunday = addDaysToISO(snapToSundayISO(activeSheet.weekCommencing), deltaDays);
+    const nextDays = {...activeSheet.days};
+    for (const dk of DAY_KEYS) {
+      nextDays[dk] = {...nextDays[dk], date: getDayDateDDMM(nextSunday, dk)};
+    }
+    handleSheetChange(
+      {...activeSheet, weekCommencing: nextSunday, days: nextDays},
+      'discrete:weekCommencing'
+    );
+  };
+
   const confirmCreateNewWeek = (chosenIso: string) => {
     const sundayIso = snapToSundayISO(chosenIso);
     const blank = createBlankTimesheet(LOCAL_OWNER_ID, profile, sundayIso);
@@ -601,7 +619,7 @@ export default function App() {
     persistSheet(blank);
     setNewWeekOpen(false);
     setDockPanel(null);
-    showToast(`Started new week: ${formatIsoToUKDate(sundayIso)}`);
+    showToast(`Started new week: Sun ${formatIsoToUKDate(sundayIso)}`);
   };
 
   const handleLoadSample = () => {
@@ -823,7 +841,7 @@ export default function App() {
                 RS Timesheet Paper
               </div>
               <div className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
-                Week {formatIsoToUKDate(activeSheet.weekCommencing)}
+                Sun {formatIsoToUKDate(snapToSundayISO(activeSheet.weekCommencing))}
                 {activeSheet.employeeName ? ` · ${activeSheet.employeeName}` : ''}
                 {activeSheet.vehicleReg ? ` · ${activeSheet.vehicleReg}` : ''}
               </div>
@@ -886,6 +904,36 @@ export default function App() {
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70">
+              <button
+                type="button"
+                disabled={activeSheet.status === 'submitted'}
+                onClick={() => handleStepActiveWeek(-7)}
+                aria-label="Previous week"
+                title="Previous week"
+                className="w-10 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <div className="text-center min-w-0 px-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Week Commencing (Sunday)
+                </div>
+                <div className="text-sm font-mono tabular-nums font-bold text-slate-900 dark:text-white truncate">
+                  Sun {formatIsoToUKDate(snapToSundayISO(activeSheet.weekCommencing))}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={activeSheet.status === 'submitted'}
+                onClick={() => handleStepActiveWeek(7)}
+                aria-label="Next week"
+                title="Next week"
+                className="w-10 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ChevronRight className="w-5 h-5" />
               </button>
             </div>
             <button
@@ -1409,24 +1457,32 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="block space-y-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   Week Commencing (Sunday)
                 </span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="date"
-                    value={selectedSunday}
-                    onChange={(e) => {
-                      if (e.target.value) setNewWeekDate(snapToSundayISO(e.target.value));
-                    }}
-                    className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
-                  />
-                  <span className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+                  <button
+                    type="button"
+                    onClick={() => setNewWeekDate(addDaysToISO(selectedSunday, -7))}
+                    aria-label="Previous week"
+                    className="w-10 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <span className="text-sm font-mono tabular-nums font-bold text-slate-900 dark:text-white">
                     Sun {formatIsoToUKDate(selectedSunday)}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setNewWeekDate(addDaysToISO(selectedSunday, 7))}
+                    aria-label="Next week"
+                    className="w-10 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
                 </div>
-              </label>
+              </div>
 
               {existingCount > 0 && (
                 <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

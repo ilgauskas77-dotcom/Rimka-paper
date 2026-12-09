@@ -1,11 +1,12 @@
 import {
+  DAY_KEYS,
   DEFAULT_AGENCY,
   DriverProfile,
   FIELD_LIMITS,
   ShiftTemplate,
   WeeklyTimesheet,
 } from '../types/timesheet';
-import {calculateWeeklyTotals} from '../utils/time';
+import {calculateWeeklyTotals, normalizeDurationInput} from '../utils/time';
 
 const SHEETS_KEY = 'rs_timesheet_sheets_v1';
 const PROFILE_KEY = 'rs_timesheet_profile_v1';
@@ -20,7 +21,7 @@ export function getDefaultProfile(): DriverProfile {
     signatureDataUrl: '',
     defaultVehicleReg: '',
     defaultCustomer: 'BAARDA',
-    defaultBreak: '0:45',
+    defaultBreak: '45m',
     ...DEFAULT_AGENCY,
     language: 'en',
   };
@@ -31,9 +32,14 @@ export function loadLocalProfile(): DriverProfile {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return getDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<DriverProfile>;
+    const rawBreak = typeof parsed.defaultBreak === 'string' ? parsed.defaultBreak : '45m';
+    const cleanBreak = rawBreak.includes(':')
+      ? normalizeDurationInput(rawBreak) || '45m'
+      : rawBreak;
     return {
       ...getDefaultProfile(),
       ...parsed,
+      defaultBreak: cleanBreak,
       ownerId: LOCAL_OWNER_ID,
       language: 'en',
     };
@@ -79,6 +85,23 @@ export function loadLocalTimesheets(): WeeklyTimesheet[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((s) => s && typeof s.id === 'string' && s.days)
+      .map((s) => {
+        let changed = false;
+        const nextDays = {...s.days};
+        for (const k of DAY_KEYS) {
+          const d = nextDays[k];
+          if (!d) continue;
+          const nextBreak = d.breakTaken?.includes(':')
+            ? normalizeDurationInput(d.breakTaken)
+            : d.breakTaken;
+          const nextPoa = d.poa?.includes(':') ? normalizeDurationInput(d.poa) : d.poa;
+          if (nextBreak !== d.breakTaken || nextPoa !== d.poa) {
+            changed = true;
+            nextDays[k] = {...d, breakTaken: nextBreak, poa: nextPoa};
+          }
+        }
+        return changed ? {...s, days: nextDays} : s;
+      })
       .sort((a, b) => b.weekCommencing.localeCompare(a.weekCommencing));
   } catch {
     return [];

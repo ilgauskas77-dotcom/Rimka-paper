@@ -40,7 +40,7 @@ export type UILanguage = 'lt' | 'en';
 export interface DayEntry {
   date: string; // DD/MM
   startTime: string; // H:MM or HH:MM
-  breakTaken: string; // H:MM
+  breakTaken: string; // Duration e.g. 45m, 1h 15m
   finishTime: string; // H:MM or HH:MM
   nightOutAce: NightOutAce;
   nightOutBaarda: YesNoShort;
@@ -48,7 +48,7 @@ export interface DayEntry {
   customerName: string;
   customerSignature: string;
   otherComments: string;
-  poa: string; // H:MM
+  poa: string; // Duration e.g. 2h, 2h 30m
   route: string;
   fridgeFront: string;
   fridgeRear: string;
