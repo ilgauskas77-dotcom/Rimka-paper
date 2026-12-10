@@ -5,17 +5,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Eraser,
-  Expand,
   FileSpreadsheet,
   FolderDown,
-  Maximize2,
   MessageCircle,
-  Minimize2,
   Moon,
   Plus,
   Printer,
   Share2,
-  SlidersHorizontal,
   Sun,
   Undo2,
   UserCheck,
@@ -24,7 +20,6 @@ import {
   Wrench,
   X,
   ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {PaperFormView, PaperSheetView, ZoomMode} from './components/PaperSheetView';
 import type {PaperToolsSubTab} from './components/PaperToolsView';
@@ -91,7 +86,8 @@ const AccountModal = lazy(() =>
   import('./components/AccountModal').then((m) => ({default: m.AccountModal}))
 );
 
-type DockPanel = 'week' | 'undo' | 'view' | 'tools' | 'pdf' | null;
+type DockPanel = 'week' | 'undo' | 'tools' | 'pdf' | null;
+type HoldDockTab = QuickDockTab | 'zoom';
 
 const MAX_UNDO_STEPS = 35;
 
@@ -237,10 +233,10 @@ export default function App() {
     return null;
   });
   const [quickPanel, setQuickPanel] = useState<QuickDockTab | null>(null);
-  const [holdingTab, setHoldingTab] = useState<QuickDockTab | null>(null);
+  const [holdingTab, setHoldingTab] = useState<HoldDockTab | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdOriginRef = useRef<{x: number; y: number} | null>(null);
-  const suppressClickTabRef = useRef<QuickDockTab | null>(null);
+  const suppressClickTabRef = useRef<HoldDockTab | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [pdfExportScope, setPdfExportScope] = useState<PaperFormView>('both');
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -739,7 +735,7 @@ export default function App() {
     setProfile(saved);
   };
 
-  const activeScale = Math.min(1.5, (zoomMode === 'fit' ? fitScale : 1) * pinchZoom);
+  const isZoomedIn = zoomMode !== 'fit' || pinchZoom > 1.05;
 
   const handleSelectFormView = (next: PaperFormView) => {
     setFormView(next);
@@ -749,21 +745,11 @@ export default function App() {
     resetViewportView({blur: true});
   };
 
-  const handleSelectZoomMode = (next: ZoomMode) => {
-    setZoomMode(next);
-    setPinchZoom(1);
-    if (next === 'fit') {
-      resetViewportView({blur: true});
-    } else {
-      resetViewportView({blur: true, resetInnerScroll: false});
-    }
-  };
-
   const handleZoomStep = (delta: number) => {
-    const curScale = Math.min(1.5, (zoomMode === 'fit' ? fitScale : 1) * pinchZoom);
+    const curScale = Math.min(2, (zoomMode === 'fit' ? fitScale : 1) * pinchZoom);
     const targetScale = Math.max(
       fitScale,
-      Math.min(1.5, Math.round((curScale + delta) * 100) / 100)
+      Math.min(2, Math.round((curScale + delta) * 100) / 100)
     );
     if (targetScale <= fitScale + 0.03) {
       setZoomMode('fit');
@@ -773,19 +759,13 @@ export default function App() {
     }
     if (targetScale >= 0.96) {
       setZoomMode('actual');
-      setPinchZoom(Math.max(1, Math.min(1.5, Math.round(targetScale * 100) / 100)));
+      setPinchZoom(Math.max(1, Math.min(2, Math.round(targetScale * 100) / 100)));
       resetViewportView({blur: true, resetInnerScroll: false});
       return;
     }
     setZoomMode('fit');
     setPinchZoom(Math.max(1, Math.round((targetScale / fitScale) * 100) / 100));
     resetViewportView({blur: true, resetInnerScroll: false});
-  };
-
-  const handleOpenFullscreen = () => {
-    setShowHowTo(false);
-    setDockPanel(null);
-    setIsFullscreen(true);
   };
 
   const handleClearActiveSheet = () => {
@@ -862,7 +842,7 @@ export default function App() {
   }, []);
 
   const startDockHold = useCallback(
-    (tab: QuickDockTab, e: React.PointerEvent<HTMLButtonElement>) => {
+    (tab: HoldDockTab, e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       cancelDockHold();
       suppressClickTabRef.current = null;
@@ -881,7 +861,14 @@ export default function App() {
           }
         }
         setDockPanel(null);
-        setQuickPanel((prev) => (prev === tab ? null : tab));
+        if (tab === 'zoom') {
+          setQuickPanel(null);
+          setZoomMode('actual');
+          setPinchZoom(2);
+          resetViewportView({blur: true, resetInnerScroll: false});
+        } else {
+          setQuickPanel((prev) => (prev === tab ? null : tab));
+        }
       }, HOLD_DURATION_MS);
     },
     [cancelDockHold]
@@ -909,6 +896,24 @@ export default function App() {
     }
     setQuickPanel(null);
     onNormalClick();
+  };
+
+  const handleZoomButtonClick = () => {
+    if (suppressClickTabRef.current === 'zoom') {
+      suppressClickTabRef.current = null;
+      return;
+    }
+    setDockPanel(null);
+    setQuickPanel(null);
+    if (zoomMode === 'fit' && pinchZoom <= 1.05) {
+      setZoomMode('actual');
+      setPinchZoom(1);
+      resetViewportView({blur: true, resetInnerScroll: false});
+    } else {
+      setZoomMode('fit');
+      setPinchZoom(1);
+      resetViewportView({blur: true});
+    }
   };
 
   const todayKey = getTodayDayKey();
@@ -1443,76 +1448,6 @@ export default function App() {
           </div>
         )}
 
-        {dockPanel === 'view' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Zoom &amp; Full Screen ({Math.round(activeScale * 100)}%)
-              </span>
-              <button
-                type="button"
-                onClick={() => setDockPanel(null)}
-                aria-label="Close"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-              <button
-                type="button"
-                onClick={() => handleZoomStep(-0.25)}
-                disabled={zoomMode === 'fit' && pinchZoom <= 1.01}
-                className="h-11 inline-flex items-center justify-center gap-1 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-900/80 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-              >
-                <ZoomOut className="w-4 h-4" />
-                <span>-</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectZoomMode('fit')}
-                className={`h-11 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                  zoomMode === 'fit' && pinchZoom <= 1.05
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Fit</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectZoomMode('actual')}
-                className={`h-11 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                  zoomMode === 'actual' && Math.abs(pinchZoom - 1) <= 0.05
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>100%</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleZoomStep(0.3)}
-                disabled={activeScale >= 1.49}
-                className="h-11 inline-flex items-center justify-center gap-1 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-900/80 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-              >
-                <ZoomIn className="w-4 h-4" />
-                <span>+</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenFullscreen}
-              className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-sm font-semibold text-white cursor-pointer"
-            >
-              <Expand className="w-4 h-4" />
-              <span>Enter Full Screen</span>
-            </button>
-          </div>
-        )}
-
         {dockPanel === 'pdf' && (
           <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
             <div className="flex items-center justify-between px-1">
@@ -1600,12 +1535,6 @@ export default function App() {
             todayKey={todayKey}
             prevDayKey={prevDayKey}
             undoCount={undoStack.length}
-            formView={formView}
-            zoomMode={zoomMode}
-            pinchZoom={pinchZoom}
-            activeScale={activeScale}
-            isFullscreen={isFullscreen}
-            darkMode={darkMode}
             timesheetsCount={timesheets.length}
             cloudUser={cloudUser}
             cloudConnected={cloudConnected}
@@ -1631,25 +1560,6 @@ export default function App() {
               setQuickPanel(null);
               setDockPanel('undo');
               setConfirmClear(true);
-            }}
-            onSelectZoomPreset={(mode, pinch) => {
-              setZoomMode(mode);
-              setPinchZoom(pinch);
-              setQuickPanel(null);
-              resetViewportView({blur: true, resetInnerScroll: mode === 'actual' || pinch > 1.05});
-            }}
-            onSelectFormView={(view) => {
-              setQuickPanel(null);
-              handleSelectFormView(view);
-            }}
-            onToggleFullscreen={() => {
-              setQuickPanel(null);
-              setShowHowTo(false);
-              setIsFullscreen((f) => !f);
-            }}
-            onToggleDarkMode={() => {
-              setDarkMode((d) => !d);
-              setQuickPanel(null);
             }}
             onApplyProfileDefaults={handleQuickApplyProfileDefaults}
             onStampWashToday={handleQuickStampWashToday}
@@ -1758,33 +1668,33 @@ export default function App() {
 
             <button
               type="button"
-              onPointerDown={(e) => startDockHold('view', e)}
+              onPointerDown={(e) => startDockHold('zoom', e)}
               onPointerMove={moveDockHold}
               onPointerUp={cancelDockHold}
               onPointerCancel={cancelDockHold}
               onPointerLeave={cancelDockHold}
               onContextMenu={(e) => e.preventDefault()}
-              onClick={() =>
-                handleDockButtonClick('view', () =>
-                  setDockPanel((p) => (p === 'view' ? null : 'view'))
-                )
-              }
-              aria-expanded={dockPanel === 'view' || quickPanel === 'view'}
-              title="Tap for View · Hold 1s for Quick View"
+              onClick={handleZoomButtonClick}
+              aria-pressed={isZoomedIn}
+              title="Tap for 100% / Fit · Hold 1s for 200%"
               className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                quickPanel === 'view' || dockPanel === 'view'
+                isZoomedIn
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {holdingTab === 'view' && (
+              {holdingTab === 'zoom' && (
                 <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
               )}
-              <SlidersHorizontal
-                className="w-[19px] h-[19px]"
-                strokeWidth={quickPanel === 'view' || dockPanel === 'view' ? 2.4 : 1.9}
+              <ZoomIn
+                className="w-[19px] h-[19px] -scale-x-100"
+                strokeWidth={isZoomedIn ? 2.4 : 1.9}
               />
-              <span className="text-[10.5px] leading-none font-medium">View</span>
+              <span
+                className={`text-[10.5px] leading-none ${isZoomedIn ? 'font-semibold' : 'font-medium'}`}
+              >
+                Zoom
+              </span>
             </button>
 
             <button

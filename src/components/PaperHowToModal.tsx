@@ -116,14 +116,14 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              2. Priartinimas (Zoom) ir Full Screen viena ranka
+              2. Priartinimas (Zoom) vienu paspaudimu
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                Apačioje spauskite <UiKey>View</UiKey> — ten vienoje vietoje rasite{' '}
-                <UiKey>-</UiKey> / <UiKey>Fit</UiKey> / <UiKey>100%</UiKey> / <UiKey>+</UiKey> ir{' '}
-                <UiKey>Full Screen</UiKey> mygtukus. Taip pat galite tiesiog dukart bakstelėti ant
-                lapo.
+                Apačioje spauskite <UiKey>Zoom</UiKey> — vaizdas iškart priartinamas iki{' '}
+                <UiKey>100%</UiKey>, palaikius 1 sek. — iki <UiKey>200%</UiKey>, o paspaudus dar
+                kartą grąžinamas į pradinį dydį (<UiKey>Fit</UiKey>). Taip pat galite dukart
+                bakstelėti ant lapo.
               </li>
               <li>
                 Peršokant tarp langelių priartinimas išlieka, o perėjus į kitą langą ar atidarius
@@ -149,11 +149,11 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               </li>
               <li>
                 <strong>Greitasis meniu (1 sek. palaikymas)</strong> — paspaudus ir palaikius 1
-                sekundę bet kurį apatinės juostos mygtuką (<UiKey>Week</UiKey>, <UiKey>Undo</UiKey>,{' '}
-                <UiKey>View</UiKey>, <UiKey>Tools</UiKey>, <UiKey>PDF</UiKey>), atsidaro greitosios
-                funkcijos (pvz., dabartinis starto/pabaigos laikas, vakarykštės pamainos kopijavimas,
-                vienos dienos valymas, 130% priartinimas, plovyklų datos ir 1 paspaudimo PDF
-                dalinimasis).
+                sekundę apatinės juostos mygtukus (<UiKey>Week</UiKey>, <UiKey>Undo</UiKey>,{' '}
+                <UiKey>Tools</UiKey>, <UiKey>PDF</UiKey>), atsidaro greitosios funkcijos (pvz.,
+                dabartinis starto/pabaigos laikas, vakarykštės pamainos kopijavimas, vienos dienos
+                valymas, plovyklų datos ir 1 paspaudimo PDF dalinimasis), o palaikius{' '}
+                <UiKey>Zoom</UiKey> — priartinama iki <UiKey>200%</UiKey>.
               </li>
             </ul>
           </div>

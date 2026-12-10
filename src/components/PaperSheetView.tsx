@@ -169,7 +169,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
     const stageEl = stageRef.current;
     if (!stageEl) return;
     const rect = stageEl.getBoundingClientRect();
-    const curScale = Math.min(1.5, (zoomMode === 'fit' ? fitScale : 1) * pinchZoomRef.current) || 1;
+    const curScale = Math.min(2, (zoomMode === 'fit' ? fitScale : 1) * pinchZoomRef.current) || 1;
     const sheetX = (stageEl.scrollLeft + (clientX - rect.left)) / curScale;
     const sheetY = (stageEl.scrollTop + (clientY - rect.top)) / curScale;
 
@@ -215,7 +215,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
       e.preventDefault();
       const dist = getTouchDistance(e.touches[0], e.touches[1]);
       if (pinchStateRef.current.startDist > 10) {
-        const maxPinch = zoomMode === 'fit' ? 3 : 1.5;
+        const maxPinch = zoomMode === 'fit' ? 3 : 2;
         const next = Math.max(
           1,
           Math.min(maxPinch, pinchStateRef.current.startZoom * (dist / pinchStateRef.current.startDist))
@@ -435,7 +435,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
   }, [formView, zoomMode, sheet.id, isFullscreen]);
 
   const baseScale = zoomMode === 'fit' ? fitScale : 1;
-  const activeScale = Math.min(1.5, baseScale * pinchZoom);
+  const activeScale = Math.min(2, baseScale * pinchZoom);
 
   const totals = calculateWeeklyTotals(
     sheet.days,
@@ -1885,7 +1885,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
             <button
               type="button"
               onClick={() => onZoomStep(0.3)}
-              disabled={activeScale >= 1.49}
+              disabled={activeScale >= 1.99}
               aria-label="Zoom in"
               className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
             >

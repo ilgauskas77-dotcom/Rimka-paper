@@ -7,35 +7,28 @@ import {
   Copy,
   Droplets,
   Eraser,
-  Expand,
   FileSpreadsheet,
   FolderDown,
   FolderOpen,
   Lock,
-  Maximize2,
   MessageCircle,
-  Minimize2,
-  Moon,
   Plus,
   Printer,
   RotateCcw,
   Share2,
   Sparkles,
-  Sun,
   Undo2,
   Unlock,
   UserCheck,
   UserCircle2,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import {CloudUser} from '../lib/cloudflareDb';
 import {DAY_LABELS_ACE, DayKey, DriverProfile, WeeklyTimesheet} from '../types/timesheet';
-import {ZoomMode} from './PaperSheetView';
 import {PaperFormView} from './PaperSheetView';
 import {calculateWeeklyTotals, formatDuration, getTodayDDMM} from '../utils/time';
 
-export type QuickDockTab = 'week' | 'undo' | 'view' | 'tools' | 'pdf';
+export type QuickDockTab = 'week' | 'undo' | 'tools' | 'pdf';
 
 interface QuickMenuDrawerProps {
   tab: QuickDockTab;
@@ -44,12 +37,6 @@ interface QuickMenuDrawerProps {
   todayKey: DayKey;
   prevDayKey: DayKey | null;
   undoCount: number;
-  formView: PaperFormView;
-  zoomMode: ZoomMode;
-  pinchZoom: number;
-  activeScale: number;
-  isFullscreen: boolean;
-  darkMode: boolean;
   timesheetsCount: number;
   cloudUser: CloudUser | null;
   cloudConnected: boolean;
@@ -67,11 +54,6 @@ interface QuickMenuDrawerProps {
   onResetAllBreaks: () => void;
   onClearNotesAndWashes: () => void;
   onOpenFullClear: () => void;
-  // Quick View actions
-  onSelectZoomPreset: (mode: ZoomMode, pinch: number) => void;
-  onSelectFormView: (view: PaperFormView) => void;
-  onToggleFullscreen: () => void;
-  onToggleDarkMode: () => void;
   // Quick Tools actions
   onApplyProfileDefaults: () => void;
   onStampWashToday: (field: 'truckWashDate' | 'trailerWashDate') => void;
@@ -88,7 +70,6 @@ interface QuickMenuDrawerProps {
 const TITLES: Record<QuickDockTab, string> = {
   week: 'Quick Week',
   undo: 'Quick Undo',
-  view: 'Quick View',
   tools: 'Quick Tools',
   pdf: 'Quick PDF',
 };
@@ -100,12 +81,6 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
   todayKey,
   prevDayKey,
   undoCount,
-  formView,
-  zoomMode,
-  pinchZoom,
-  activeScale,
-  isFullscreen,
-  darkMode,
   timesheetsCount,
   cloudUser,
   cloudConnected,
@@ -121,10 +96,6 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
   onResetAllBreaks,
   onClearNotesAndWashes,
   onOpenFullClear,
-  onSelectZoomPreset,
-  onSelectFormView,
-  onToggleFullscreen,
-  onToggleDarkMode,
   onApplyProfileDefaults,
   onStampWashToday,
   onOpenSavedWeeks,
@@ -164,7 +135,6 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
           <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 truncate">
             {tab === 'week' && `${todayLabel} ${todayDateStr}`}
             {tab === 'undo' && `${undoCount} step${undoCount === 1 ? '' : 's'}`}
-            {tab === 'view' && `${Math.round(activeScale * 100)}% · ${formView.toUpperCase()}`}
             {tab === 'tools' && (cloudUser ? cloudUser.email : 'Driver shortcuts')}
             {tab === 'pdf' &&
               `${totals.workedDays}d · ${formatDuration(totals.totalNetMinutes, '0min')}`}
@@ -336,91 +306,6 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
             >
               <Eraser className="w-3.5 h-3.5 shrink-0" />
               <span>Clear Full Sheet…</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {tab === 'view' && (
-        <div className="space-y-2">
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-            <button
-              type="button"
-              onClick={() => onSelectZoomPreset('fit', 1)}
-              className={`h-10 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                zoomMode === 'fit' && pinchZoom <= 1.05
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Minimize2 className="w-3.5 h-3.5" />
-              <span>Fit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectZoomPreset('actual', 1)}
-              className={`h-10 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                zoomMode === 'actual' && Math.abs(pinchZoom - 1) <= 0.05
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>100%</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectZoomPreset('actual', 1.3)}
-              className={`h-10 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                zoomMode === 'actual' && pinchZoom >= 1.25
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-              <span>130%</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                ['ace', 'Ace Only'],
-                ['baarda', 'Baarda Only'],
-                ['both', 'Ace + Baarda'],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => onSelectFormView(val)}
-                className={`h-10 px-2 rounded-xl border text-xs font-semibold cursor-pointer ${
-                  formView === val
-                    ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={onToggleFullscreen} className={actionBtnCls}>
-              <span className="inline-flex items-center gap-1.5">
-                <Expand className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
-              </span>
-            </button>
-            <button type="button" onClick={onToggleDarkMode} className={actionBtnCls}>
-              <span className="inline-flex items-center gap-1.5">
-                {darkMode ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                ) : (
-                  <Moon className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                )}
-                <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
-              </span>
             </button>
           </div>
         </div>
