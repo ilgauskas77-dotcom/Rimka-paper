@@ -1,6 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Check, Eraser, Maximize2, PenLine, RotateCcw, X} from 'lucide-react';
-import {resetViewportView} from '../utils/viewport';
+import {Check, Eraser, PenLine, RotateCcw, X} from 'lucide-react';
 import {ViewportModalOverlay} from './ViewportModal';
 
 const CANVAS_WIDTH = 900;
@@ -347,9 +346,7 @@ interface SignaturePadProps {
   disabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
   fillHeight?: boolean;
-  savedDefault?: string;
   onChange: (dataUrl: string) => void;
-  onSaveAsDefault?: (dataUrl: string) => void;
 }
 
 export const SignaturePad: React.FC<SignaturePadProps> = ({
@@ -358,100 +355,238 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   disabled = false,
   size = 'md',
   fillHeight = false,
-  savedDefault,
   onChange,
-  onSaveAsDefault,
 }) => {
-  const [open, setOpen] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const lastPtRef = useRef<{x: number; y: number} | null>(null);
+  const midPtRef = useRef<{x: number; y: number} | null>(null);
+  const lastEmittedRef = useRef<string>(value);
+
+  const [hasInk, setHasInk] = useState<boolean>(Boolean(value));
+  const [inkColor, setInkColor] = useState<InkColor>('#1e3a5f');
+
+  useEffect(() => {
+    if (value === lastEmittedRef.current) {
+      setHasInk(Boolean(value));
+      return;
+    }
+    lastEmittedRef.current = value;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    if (!value) {
+      setHasInk(false);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      ctx.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      setHasInk(true);
+    };
+    img.src = value;
+    return () => {
+      cancelled = true;
+    };
+  }, [value]);
+
+  const getPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return {x: 0, y: 0};
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_WIDTH / (rect.width || 1);
+    const scaleY = CANVAS_HEIGHT / (rect.height || 1);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const applyStrokeStyle = (ctx: CanvasRenderingContext2D, pressure?: number) => {
+    const p = pressure && pressure > 0 ? Math.min(1.4, Math.max(0.65, pressure * 1.4)) : 1;
+    ctx.strokeStyle = inkColor;
+    ctx.fillStyle = inkColor;
+    ctx.lineWidth = 4.2 * p;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  };
+
+  const commitCanvas = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    lastEmittedRef.current = dataUrl;
+    onChange(dataUrl);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (disabled) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    drawingRef.current = true;
+    const pt = getPoint(e);
+    lastPtRef.current = pt;
+    midPtRef.current = pt;
+
+    applyStrokeStyle(ctx, e.pointerType === 'pen' ? e.pressure : undefined);
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    setHasInk(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (disabled || !drawingRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    e.preventDefault();
+    const pt = getPoint(e);
+    const last = lastPtRef.current ?? pt;
+    const prevMid = midPtRef.current ?? last;
+    const nextMid = {x: (last.x + pt.x) / 2, y: (last.y + pt.y) / 2};
+
+    applyStrokeStyle(ctx, e.pointerType === 'pen' ? e.pressure : undefined);
+    ctx.beginPath();
+    ctx.moveTo(prevMid.x, prevMid.y);
+    ctx.quadraticCurveTo(last.x, last.y, nextMid.x, nextMid.y);
+    ctx.stroke();
+
+    lastPtRef.current = pt;
+    midPtRef.current = nextMid;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (ctx && lastPtRef.current && midPtRef.current) {
+      applyStrokeStyle(ctx);
+      ctx.beginPath();
+      ctx.moveTo(midPtRef.current.x, midPtRef.current.y);
+      ctx.lineTo(lastPtRef.current.x, lastPtRef.current.y);
+      ctx.stroke();
+    }
+    drawingRef.current = false;
+    lastPtRef.current = null;
+    midPtRef.current = null;
+    if (canvas && canvas.hasPointerCapture(e.pointerId)) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
+    commitCanvas();
+  };
+
+  const handleClear = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    ctx?.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    setHasInk(false);
+    lastEmittedRef.current = '';
+    onChange('');
+  };
 
   return (
     <div className={fillHeight ? 'flex-1 flex flex-col gap-1.5 min-h-0' : 'space-y-1.5'}>
-      <div className="shrink-0 flex items-center justify-between gap-2">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
           <PenLine className="w-3.5 h-3.5" />
           <span>{label}</span>
         </span>
         {!disabled && (
-          <div className="flex items-center gap-2">
-            {value && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setInkColor('#1e3a5f')}
+              className={`px-2 py-0.5 text-[10.5px] font-medium rounded border cursor-pointer ${
+                inkColor === '#1e3a5f'
+                  ? 'border-[#1e3a5f] bg-[#1e3a5f] text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Blue
+            </button>
+            <button
+              type="button"
+              onClick={() => setInkColor('#0f172a')}
+              className={`px-2 py-0.5 text-[10.5px] font-medium rounded border cursor-pointer ${
+                inkColor === '#0f172a'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Black
+            </button>
+            {hasInk && (
               <button
                 type="button"
-                onClick={() => onChange('')}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 whitespace-nowrap cursor-pointer"
+                onClick={handleClear}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:border-red-300 dark:text-slate-400 dark:hover:text-red-400 whitespace-nowrap cursor-pointer"
               >
                 <Eraser className="w-3 h-3" />
                 <span>Clear</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                resetViewportView({blur: true, force: true});
-                setOpen(true);
-              }}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-              <span>{value ? 'Edit signature' : 'Open pad'}</span>
-            </button>
           </div>
         )}
       </div>
 
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          resetViewportView({blur: true, force: true});
-          setOpen(true);
-        }}
-        className={`group relative w-full rounded-xl border bg-white overflow-hidden flex items-center justify-center text-left transition-colors ${
+      <div
+        className={`relative w-full rounded-xl border bg-white overflow-hidden select-none shadow-inner ${
           fillHeight
             ? 'flex-1 min-h-[156px] sm:min-h-[176px]'
             : size === 'sm'
-              ? 'h-[104px]'
+              ? 'h-[116px]'
               : size === 'lg'
-                ? 'h-[144px] sm:h-[168px]'
-                : 'h-[124px]'
+                ? 'h-[164px] sm:h-[188px]'
+                : 'h-[144px]'
         } ${
           disabled
             ? 'border-slate-200 dark:border-slate-800 opacity-85 cursor-not-allowed'
-            : 'border-slate-300 dark:border-slate-700 hover:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 cursor-pointer'
+            : 'border-slate-300 dark:border-slate-700 focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/30 cursor-crosshair'
         }`}
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-4 bottom-3 border-b border-dashed border-slate-200"
-        />
-        {value ? (
-          <img
-            src={value}
-            alt="Handwritten signature"
-            className="relative z-10 h-full max-w-[92%] object-contain py-1.5"
-          />
-        ) : (
-          <span className="relative z-10 inline-flex items-center gap-1.5 text-xs text-slate-400 group-hover:text-emerald-700 transition-colors">
-            <PenLine className="w-3.5 h-3.5" />
-            <span>{disabled ? 'No handwritten signature' : 'Tap to open signature window'}</span>
-          </span>
-        )}
-      </button>
+          className="pointer-events-none absolute inset-x-4 bottom-4 border-b border-dashed border-slate-200 flex items-end"
+        >
+          <span className="text-slate-300 font-serif text-base leading-none pb-0.5 pr-1.5">×</span>
+        </div>
 
-      {open && !disabled && (
-        <SignatureModal
-          title={label}
-          initialValue={value}
-          savedDefault={savedDefault}
-          allowSaveAsDefault={Boolean(onSaveAsDefault)}
-          onSave={(dataUrl, opts) => {
-            onChange(dataUrl);
-            if (opts?.saveAsDefault && dataUrl && onSaveAsDefault) {
-              onSaveAsDefault(dataUrl);
-            }
-          }}
-          onClose={() => setOpen(false)}
+        {!hasInk && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 text-xs text-slate-400"
+          >
+            <PenLine className="w-3.5 h-3.5" />
+            <span>{disabled ? 'No handwritten signature' : 'Sign directly here'}</span>
+          </div>
+        )}
+
+        <canvas
+          ref={canvasRef}
+          width={CANVAS_WIDTH}
+          height={CANVAS_HEIGHT}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className={`relative z-10 w-full h-full touch-none block ${
+            disabled ? 'pointer-events-none' : ''
+          }`}
         />
-      )}
+      </div>
     </div>
   );
 };

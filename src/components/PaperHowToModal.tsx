@@ -36,10 +36,10 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2"
             >
               <BookOpen className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-              <span>How to use · Paper Edition</span>
+              <span>How to Use · Paper Edition</span>
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Trumpa ir aiški naudojimosi instrukcija lietuvių kalba
+              Quick guide to filling out, syncing, and exporting your timesheets
             </p>
           </div>
           <button
@@ -57,12 +57,10 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
             <div className="rounded-xl border border-emerald-300/90 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 flex items-start gap-2.5">
               <Database className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-1 text-emerald-950 dark:text-emerald-100">
-                <p className="text-xs font-semibold">
-                  Debesų sinchronizavimas aktyvus ({cloudUserEmail})
-                </p>
+                <p className="text-xs font-semibold">Cloud Sync Active ({cloudUserEmail})</p>
                 <p className="text-[11px] sm:text-xs text-emerald-900/90 dark:text-emerald-200/90">
-                  Visos jūsų savaitės ir pagrindiniai nustatymai automatiškai saugomi šiame įrenginyje
-                  ir sinchronizuojami tarp telefono ir kompiuterio.
+                  All your weekly timesheets and driver defaults are saved automatically on this
+                  device and synced across your phone and computer.
                 </p>
               </div>
             </div>
@@ -70,10 +68,10 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
             <div className="rounded-xl border border-amber-300/90 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 p-3.5 flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-1 text-amber-950 dark:text-amber-100">
-                <p className="text-xs font-semibold">Saugoma šiame įrenginyje (Offline-ready)</p>
+                <p className="text-xs font-semibold">Saved on This Device (Offline-Ready)</p>
                 <p className="text-[11px] sm:text-xs text-amber-900/90 dark:text-amber-200/90">
-                  Duomenys iš karto išsisaugo automatiškai. Norėdami sinchronizuoti tarp kompiuterio
-                  ir telefono, eikite į <UiKey>Tools</UiKey> → <UiKey>Driver Details</UiKey>.
+                  Your work is saved automatically as you type. To sync across your phone and
+                  computer, tap <UiKey>Sign In</UiKey> in the top bar.
                 </p>
               </div>
             </div>
@@ -81,92 +79,92 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              1. Tiesioginis pildymas ant PDF lapų (kaip ant popieriaus)
+              1. Filling Out the Paper Forms Directly
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                Apačioje spauskite <UiKey>Week</UiKey> ir pasirinkite <UiKey>Ace</UiKey>,{' '}
-                <UiKey>Baarda</UiKey>, <UiKey>Both</UiKey> arba pradėkite naują savaitę per{' '}
-                <UiKey>+ New Week</UiKey>.
+                Tap <UiKey>Week</UiKey> at the bottom to switch between <UiKey>Ace</UiKey>,{' '}
+                <UiKey>Baarda</UiKey>, or <UiKey>Both</UiKey>, step between weeks, or start a blank
+                sheet with <UiKey>+ New Week</UiKey>.
               </li>
               <li>
-                Pagrindiniai laukai (vairuotojo vardas, data, start/finish laikai, Night Out, Expenses)
-                sinchronizuojami tarp abiejų formų automatiškai.
+                Shared details (driver name, dates, Start/Finish times, Night Out, Expenses) sync
+                automatically between both forms.
               </li>
               <li>
-                Į Start/Finish ir Break / POA langelius veskite tik skaičius — ženklai (<UiKey>:</UiKey>,{' '}
-                <UiKey>h</UiKey>, <UiKey>min</UiKey>) prisideda ir trinasi automatiškai (pvz.{' '}
-                <UiKey>0530</UiKey> → <UiKey>5:30</UiKey>, <UiKey>45</UiKey> →{' '}
-                <UiKey>45min</UiKey>, <UiKey>115</UiKey> → <UiKey>1h 15min</UiKey>). Paspaudus{' '}
-                <UiKey>Enter</UiKey> / <UiKey>Next</UiKey> reikšmė sutvarkoma ir žymeklis peršoka į
-                kitą langelį. Teksto langeliuose galite diktuoti balsu per telefono klaviatūros
-                mikrofoną.
+                In <strong>Start / Finish</strong> and <strong>Break / POA</strong> cells, type digits
+                only — symbols (<UiKey>:</UiKey>, <UiKey>h</UiKey>, <UiKey>min</UiKey>) are added and
+                removed automatically (for example: <UiKey>0530</UiKey> → <UiKey>5:30</UiKey>,{' '}
+                <UiKey>45</UiKey> → <UiKey>45min</UiKey>, <UiKey>115</UiKey> → <UiKey>1h 15min</UiKey>
+                ). Press <UiKey>Enter</UiKey> / <UiKey>Next</UiKey> to move to the next cell, or use
+                your keyboard microphone to dictate text notes.
               </li>
               <li>
-                Įvedę reikšmę į langelį (pvz. pirmadienio valandas), jo dešiniajame apatiniame kampe
-                matysite žalią <UiKey>↓</UiKey> tašką — nutempkite jį <strong>tik žemyn</strong>,
-                kad tas pats įrašas užsipildytų ir žemiau esančioms dienoms.
+                After filling a daily cell, drag the green <UiKey>↓</UiKey> dot in its bottom-right
+                corner straight <strong>down</strong> to copy that entry into the days below.
               </li>
               <li>
-                Visos valandos (<UiKey>Total Hours</UiKey>, <UiKey>Total time on duty</UiKey> ir{' '}
-                <UiKey>TOTAL POA</UiKey>) suskaičiuojamos automatiškai.
+                All weekly totals (<UiKey>Total Hours</UiKey>, <UiKey>Total time on duty</UiKey>,
+                and <UiKey>TOTAL POA</UiKey>) calculate automatically.
               </li>
             </ul>
           </div>
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              2. Priartinimas (Zoom) vienu paspaudimu
+              2. One-Tap Zoom
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                Apačioje spauskite <UiKey>Zoom</UiKey> — vaizdas iškart priartinamas iki{' '}
-                <UiKey>100%</UiKey>, palaikius 1 sek. — iki <UiKey>200%</UiKey>, o paspaudus dar
-                kartą grąžinamas į pradinį dydį (<UiKey>Fit</UiKey>). Taip pat galite dukart
-                bakstelėti ant lapo.
+                Tap <UiKey>Zoom</UiKey> on the bottom bar for instant <UiKey>100%</UiKey> zoom.
+                Tap <UiKey>Zoom</UiKey> again to return to <UiKey>Fit</UiKey> view.
               </li>
               <li>
-                Peršokant tarp langelių priartinimas išlieka, o perėjus į kitą langą ar atidarius
-                kortelę — vaizdas grįžta į įprastą dydį.
+                Press and hold <UiKey>Zoom</UiKey> for <UiKey>1 second</UiKey> to zoom straight to{' '}
+                <UiKey>200%</UiKey>. You can also double-tap or pinch anywhere on the sheet.
+              </li>
+              <li>
+                Zoom stays active while moving between cells, and resets automatically if you open a
+                drawer or switch weeks.
               </li>
             </ul>
           </div>
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              3. Undo / Clear ir Tools nustatymai
+              3. Undo, Tools &amp; 1-Second Quick Menus
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                <UiKey>Undo</UiKey> — atidaro meniu su abiem funkcijomis: <UiKey>Undo Last Change</UiKey>{' '}
-                atšaukia paskutinį pakeitimą (arba <UiKey>Ctrl+Z</UiKey> kompiuteryje), o{' '}
-                <UiKey>Clear Sheet</UiKey> išvalo dienas, pastabas ir ridą su patvirtinimu.
+                <UiKey>Undo</UiKey> — tap to undo your last edit (<UiKey>Undo Last Change</UiKey>, or{' '}
+                <UiKey>Ctrl+Z</UiKey> on desktop) or reset days, notes, and mileage with{' '}
+                <UiKey>Clear Sheet</UiKey> while keeping your driver defaults.
               </li>
               <li>
-                <UiKey>Tools</UiKey> — atsidaro kaip kortelė virš apatinės juostos (4 kortelės):{' '}
-                <UiKey>Driver Details</UiKey>, <UiKey>Agency Details</UiKey>,{' '}
-                <UiKey>Saved Weeks</UiKey> ir <UiKey>How to Use</UiKey>.
+                <UiKey>Tools</UiKey> — contains 4 cards: <UiKey>Driver Details</UiKey> (sign
+                directly inside the signature box with your finger or mouse),{' '}
+                <UiKey>Agency Details</UiKey>, <UiKey>Saved Weeks</UiKey>, and{' '}
+                <UiKey>How to Use</UiKey>.
               </li>
               <li>
-                <strong>Greitasis meniu (1 sek. palaikymas)</strong> — paspaudus ir palaikius 1
-                sekundę apatinės juostos mygtukus (<UiKey>Week</UiKey>, <UiKey>Undo</UiKey>,{' '}
-                <UiKey>Tools</UiKey>, <UiKey>PDF</UiKey>), atsidaro greitosios funkcijos (pvz.,
-                dabartinis starto/pabaigos laikas, vakarykštės pamainos kopijavimas, vienos dienos
-                valymas, plovyklų datos ir 1 paspaudimo PDF dalinimasis), o palaikius{' '}
-                <UiKey>Zoom</UiKey> — priartinama iki <UiKey>200%</UiKey>.
+                <strong>Quick Menu (Hold 1 Second):</strong> Press and hold <UiKey>Week</UiKey>,{' '}
+                <UiKey>Undo</UiKey>, <UiKey>Tools</UiKey>, or <UiKey>PDF</UiKey> for{' '}
+                <UiKey>1 second</UiKey> to open one-tap shortcuts (Clock In/Out Now, Repeat Yesterday,
+                multi-step Undo, Clear Today, Truck/Trailer Wash Today, Apply Driver Defaults, or
+                instant PDF sharing). Tap the same button again to close it.
               </li>
             </ul>
           </div>
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              4. PDF dalinimasis, Save to Files ir Print
+              4. PDF Export, WhatsApp &amp; Print
             </h3>
             <p>
-              Apačioje spauskite <UiKey>PDF</UiKey>, pasirinkite <UiKey>Ace</UiKey>,{' '}
-              <UiKey>Baarda</UiKey> arba <UiKey>Both</UiKey> ir vienu pirštu rinkitės:{' '}
-              <UiKey>Share PDF</UiKey> (iPhone/Android dalinimosi langas su Gmail, Mail ir kt.),{' '}
-              <UiKey>WhatsApp</UiKey>, <UiKey>Save to Files</UiKey> arba <UiKey>Print PDF</UiKey>.
+              Tap <UiKey>PDF</UiKey> at the bottom, pick <UiKey>Ace PDF</UiKey>,{' '}
+              <UiKey>Baarda PDF</UiKey>, or <UiKey>Both PDF</UiKey>, then choose{' '}
+              <UiKey>Share PDF</UiKey> (iPhone/Android share sheet for Mail, Gmail, etc.),{' '}
+              <UiKey>WhatsApp</UiKey>, <UiKey>Save to Files</UiKey>, or <UiKey>Print PDF</UiKey>.
             </p>
           </div>
         </div>

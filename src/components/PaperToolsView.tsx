@@ -9,25 +9,18 @@ import {
   Download,
   FolderOpen,
   Plus,
-  RefreshCw,
   Save,
   User,
-  UserCheck,
-  UserCircle2,
 } from 'lucide-react';
-import type {UpdateCheckResult} from '../hooks/usePWAInstall';
-import {CloudSyncStatus, CloudUser} from '../lib/cloudflareDb';
 import {DriverProfile, FIELD_LIMITS, WeeklyTimesheet} from '../types/timesheet';
 import {COPY} from '../utils/i18n';
 import {applyDurationInputEdit, formatIsoToUKDate, normalizeDurationInput} from '../utils/time';
 import {resetViewportView} from '../utils/viewport';
-import {APP_VERSION} from '../version';
-import {AccountModal} from './AccountModal';
 import {ArchiveView} from './ArchiveView';
 import {SignaturePad} from './SignaturePad';
 
 export type PaperToolsSubTab = 'driver' | 'agency' | 'archive';
-type OpenCard = 'driver' | 'agency' | 'weeks' | 'help' | null;
+type OpenCard = 'driver' | 'agency' | 'weeks' | null;
 
 interface PaperToolsViewProps {
   initialTab?: PaperToolsSubTab;
@@ -36,12 +29,6 @@ interface PaperToolsViewProps {
   isInstallable: boolean;
   isInstalled: boolean;
   onInstallPWA: () => Promise<boolean>;
-  needRefresh: boolean;
-  checkingUpdate: boolean;
-  applyingUpdate?: boolean;
-  lastCheckResult: UpdateCheckResult;
-  onCheckUpdates: () => Promise<void>;
-  onApplyUpdate: (subTab?: PaperToolsSubTab) => Promise<void>;
   timesheets: WeeklyTimesheet[];
   activeSheetId: string | null;
   onSelectSheet: (sheet: WeeklyTimesheet) => void;
@@ -49,28 +36,6 @@ interface PaperToolsViewProps {
   onLoadSample: () => void;
   onDuplicateSheet: (sheet: WeeklyTimesheet) => void;
   onDeleteSheet: (id: string) => void;
-  cloudStatus: CloudSyncStatus;
-  cloudConnected: boolean;
-  lastSyncedAt: string | null;
-  cloudUser: CloudUser | null;
-  registrationOpen?: boolean;
-  maxAccounts?: number;
-  onPushCloud: () => Promise<void>;
-  onPullCloud: () => Promise<boolean>;
-  onLoginCloud: (email: string, password: string) => Promise<{ok: true} | {ok: false; error: string}>;
-  onRegisterCloud: (
-    email: string,
-    password: string
-  ) => Promise<{ok: true; recoveryCode?: string} | {ok: false; error: string}>;
-  onResetPasswordCloud: (
-    email: string,
-    recoveryCode: string,
-    newPassword: string
-  ) => Promise<{ok: true; recoveryCode?: string} | {ok: false; error: string}>;
-  onRegenerateRecoveryCode: () => Promise<
-    {ok: true; recoveryCode: string} | {ok: false; error: string}
-  >;
-  onLogoutCloud: () => Promise<void>;
   onOpenHowTo: () => void;
 }
 
@@ -81,12 +46,6 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   isInstallable,
   isInstalled,
   onInstallPWA,
-  needRefresh,
-  checkingUpdate,
-  applyingUpdate = false,
-  lastCheckResult,
-  onCheckUpdates,
-  onApplyUpdate,
   timesheets,
   activeSheetId,
   onSelectSheet,
@@ -94,19 +53,6 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   onLoadSample,
   onDuplicateSheet,
   onDeleteSheet,
-  cloudStatus,
-  cloudConnected,
-  lastSyncedAt,
-  cloudUser,
-  registrationOpen = true,
-  maxAccounts = 3,
-  onPushCloud,
-  onPullCloud,
-  onLoginCloud,
-  onRegisterCloud,
-  onResetPasswordCloud,
-  onRegenerateRecoveryCode,
-  onLogoutCloud,
   onOpenHowTo,
 }) => {
   const t = COPY;
@@ -114,7 +60,6 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   const [archiveOpen, setArchiveOpen] = useState<boolean>(initialTab === 'archive');
   const [draft, setDraft] = useState<DriverProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [showAccount, setShowAccount] = useState(false);
 
   useEffect(() => {
     if (initialTab === 'archive') {
@@ -128,7 +73,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
 
   useEffect(() => {
     resetViewportView({force: true});
-  }, [openCard, archiveOpen, showAccount]);
+  }, [openCard, archiveOpen]);
 
   const updateDraft = (next: DriverProfile) => {
     setDraft(next);
@@ -190,7 +135,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto w-full space-y-2.5">
-        {/* Card 1: Driver Details & Account */}
+        {/* Card 1: Driver Details */}
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <button
             type="button"
@@ -200,20 +145,14 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-900 flex items-center justify-center shrink-0">
-                {cloudUser ? (
-                  <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                ) : (
-                  <User className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                )}
+                <User className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5">
-                  <span>Driver Details</span>
-                  {cloudUser && <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                  Driver Details
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   {driverSummary || 'Name, vehicle reg, customer, break & signature'}
-                  {cloudUser ? ` · ${cloudUser.email}` : ''}
                 </div>
               </div>
             </div>
@@ -226,50 +165,6 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
 
           {openCard === 'driver' && (
             <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
-              {/* Driver Account & Cloud Sync Bar */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                      cloudUser
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/80 dark:border-emerald-900'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {cloudUser ? (
-                      <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                    ) : (
-                      <UserCircle2 className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5">
-                      <span>Driver Account</span>
-                      {cloudUser && (
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {cloudUser
-                        ? `${cloudUser.email} · ${
-                            cloudStatus === 'syncing' ? 'Syncing…' : 'Cloud sync active'
-                          }`
-                        : cloudConnected
-                          ? 'Local mode · Sign in to sync across devices'
-                          : 'Local device mode'}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAccount(true)}
-                  className="shrink-0 h-8 inline-flex items-center gap-1 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <span>{cloudUser ? 'Account' : 'Sign In'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-              </div>
-
               <form onSubmit={handleSave} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -553,167 +448,29 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
         {/* Card 4: How to Use */}
         <section
           aria-label="How to Use"
-          className={`rounded-2xl overflow-hidden border transition-colors ${
-            needRefresh
-              ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-              : lastCheckResult === 'updated'
-                ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-900/70'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-          }`}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
         >
           <button
             type="button"
-            onClick={() => setOpenCard((c) => (c === 'help' ? null : 'help'))}
-            aria-expanded={openCard === 'help'}
+            onClick={onOpenHowTo}
             className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
-                  needRefresh || lastCheckResult === 'updated'
-                    ? 'bg-emerald-100/80 dark:bg-emerald-950/60 border-emerald-300/80 dark:border-emerald-800'
-                    : 'bg-sky-50 dark:bg-sky-950/50 border-sky-200/70 dark:border-sky-900'
-                }`}
-              >
-                <BookOpen
-                  className={`w-4 h-4 ${
-                    needRefresh || lastCheckResult === 'updated'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-sky-700 dark:text-sky-400'
-                  }`}
-                />
+              <div className="w-9 h-9 rounded-xl border bg-sky-50 dark:bg-sky-950/50 border-sky-200/70 dark:border-sky-900 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4 text-sky-700 dark:text-sky-400" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5">
-                  <span>How to Use</span>
-                  {needRefresh && !applyingUpdate && (
-                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  )}
+                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
+                  How to Use
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  {applyingUpdate
-                    ? 'Installing latest version…'
-                    : needRefresh
-                      ? 'Update ready · Guide & app update'
-                      : lastCheckResult === 'updated'
-                        ? `Updated to v${APP_VERSION} · User guide & updates`
-                        : `v${APP_VERSION} · User guide & check for updates`}
+                  User guide, Zoom, Quick Menus &amp; PDF export tips
                 </div>
               </div>
             </div>
-            <ChevronDown
-              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
-                openCard === 'help' ? 'rotate-180' : ''
-              }`}
-            />
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
-
-          {openCard === 'help' && (
-            <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-              <button
-                type="button"
-                onClick={onOpenHowTo}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3 text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <BookOpen className="w-4 h-4 text-sky-700 dark:text-sky-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                      How to Use Guide
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      Bottom bar, voice dictation, Undo/Clear &amp; PDF share tips
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                disabled={checkingUpdate || applyingUpdate}
-                onClick={() => void (needRefresh ? onApplyUpdate('driver') : onCheckUpdates())}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 disabled:opacity-70 flex items-center justify-between gap-3 text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {lastCheckResult === 'updated' && !needRefresh && !checkingUpdate ? (
-                    <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                  ) : (
-                    <RefreshCw
-                      className={`w-4 h-4 shrink-0 ${checkingUpdate || applyingUpdate ? 'animate-spin' : ''} ${
-                        needRefresh
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-700 dark:text-slate-200'
-                      }`}
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                      {applyingUpdate
-                        ? 'Updating…'
-                        : needRefresh
-                          ? 'Update Ready'
-                          : lastCheckResult === 'updated'
-                            ? 'App Updated'
-                            : 'App Update'}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {applyingUpdate
-                        ? 'Installing latest version…'
-                        : needRefresh
-                          ? 'New version ready · Tap Update'
-                          : checkingUpdate
-                            ? 'Checking for updates…'
-                            : lastCheckResult === 'updated'
-                              ? `Updated to v${APP_VERSION} · Up to date`
-                              : lastCheckResult === 'latest'
-                                ? `v${APP_VERSION} · Up to date`
-                                : `v${APP_VERSION} · Check for latest updates`}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl ${
-                    needRefresh
-                      ? 'bg-emerald-700 text-white'
-                      : lastCheckResult === 'updated'
-                        ? 'border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900'
-                        : 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900'
-                  }`}
-                >
-                  {applyingUpdate
-                    ? 'Updating…'
-                    : needRefresh
-                      ? t.updateAction
-                      : checkingUpdate
-                        ? 'Checking…'
-                        : lastCheckResult === 'latest' || lastCheckResult === 'updated'
-                          ? t.upToDate
-                          : 'Check'}
-                </span>
-              </button>
-            </div>
-          )}
         </section>
-
-      {showAccount && (
-        <AccountModal
-          user={cloudUser}
-          cloudConnected={cloudConnected}
-          cloudStatus={cloudStatus}
-          lastSyncedAt={lastSyncedAt}
-          registrationOpen={registrationOpen}
-          maxAccounts={maxAccounts}
-          onLogin={onLoginCloud}
-          onRegister={onRegisterCloud}
-          onResetPassword={onResetPasswordCloud}
-          onRegenerateRecovery={onRegenerateRecoveryCode}
-          onLogout={onLogoutCloud}
-          onPushCloud={onPushCloud}
-          onPullCloud={onPullCloud}
-          onClose={() => setShowAccount(false)}
-        />
-      )}
     </div>
   );
 };

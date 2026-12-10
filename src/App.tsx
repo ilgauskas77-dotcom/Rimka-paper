@@ -270,7 +270,7 @@ export default function App() {
 
   const isOnline = useOnlineStatus();
   const pwa = usePWAInstall();
-  const updater = useAppAutoUpdate();
+  useAppAutoUpdate();
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -1334,12 +1334,6 @@ export default function App() {
                   isInstallable={pwa.isInstallable}
                   isInstalled={pwa.isInstalled}
                   onInstallPWA={pwa.install}
-                  needRefresh={updater.needRefresh}
-                  checkingUpdate={updater.checking}
-                  applyingUpdate={updater.applying}
-                  lastCheckResult={updater.lastCheckResult}
-                  onCheckUpdates={updater.checkForUpdates}
-                  onApplyUpdate={(subTab) => updater.applyUpdate('tools', subTab ?? toolsSubTab)}
                   timesheets={timesheets}
                   activeSheetId={activeSheet.id}
                   onSelectSheet={openSheetWithDefaults}
@@ -1347,19 +1341,6 @@ export default function App() {
                   onLoadSample={handleLoadSample}
                   onDuplicateSheet={handleDuplicate}
                   onDeleteSheet={handleDelete}
-                  cloudStatus={cloudStatus}
-                  cloudConnected={cloudConnected}
-                  lastSyncedAt={lastSyncedAt}
-                  cloudUser={cloudUser}
-                  registrationOpen={registrationOpen}
-                  maxAccounts={MAX_CLOUD_ACCOUNTS}
-                  onPushCloud={handlePushCloud}
-                  onPullCloud={handlePullCloud}
-                  onLoginCloud={handleLoginCloud}
-                  onRegisterCloud={handleRegisterCloud}
-                  onResetPasswordCloud={handleResetPasswordCloud}
-                  onRegenerateRecoveryCode={regenerateCloudRecoveryCode}
-                  onLogoutCloud={handleLogoutCloud}
                   onOpenHowTo={() => setShowHowTo(true)}
                 />
               </Suspense>
