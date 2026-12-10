@@ -74,6 +74,20 @@
   border-radius: 3px;
 }
 
+@keyframes dockHoldProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.dock-hold-bar {
+  transform-origin: left center;
+  animation: dockHoldProgress 1s linear forwards;
+}
+
 /* Direct A4 Landscape printing from the fillable paper sheets */
 @media print {
   @page {

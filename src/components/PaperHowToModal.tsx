@@ -147,6 +147,14 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 <UiKey>Driver Details</UiKey>, <UiKey>Agency Details</UiKey>,{' '}
                 <UiKey>Saved Weeks</UiKey> ir <UiKey>How to Use</UiKey>.
               </li>
+              <li>
+                <strong>Greitasis meniu (1 sek. palaikymas)</strong> — paspaudus ir palaikius 1
+                sekundę bet kurį apatinės juostos mygtuką (<UiKey>Week</UiKey>, <UiKey>Undo</UiKey>,{' '}
+                <UiKey>View</UiKey>, <UiKey>Tools</UiKey>, <UiKey>PDF</UiKey>), atsidaro greitosios
+                funkcijos (pvz., dabartinis starto/pabaigos laikas, vakarykštės pamainos kopijavimas,
+                vienos dienos valymas, 130% priartinimas, plovyklų datos ir 1 paspaudimo PDF
+                dalinimasis).
+              </li>
             </ul>
           </div>
 

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import {PaperFormView, PaperSheetView, ZoomMode} from './components/PaperSheetView';
 import type {PaperToolsSubTab} from './components/PaperToolsView';
+import {QuickDockTab, QuickMenuDrawer} from './components/QuickMenuDrawer';
 import {useAppAutoUpdate, useOnlineStatus, usePWAInstall} from './hooks/usePWAInstall';
 import {
   CloudSyncStatus,
@@ -52,18 +53,30 @@ import {
   persistLocalTimesheets,
   saveLocalProfile,
 } from './lib/localStore';
-import {DAY_KEYS, DriverProfile, WeeklyTimesheet, createEmptyDay} from './types/timesheet';
+import {
+  DAY_KEYS,
+  DAY_LABELS_ACE,
+  DriverProfile,
+  WeeklyTimesheet,
+  createEmptyDay,
+} from './types/timesheet';
 import {COPY} from './utils/i18n';
 import {
   addDaysToISO,
+  applyDayDefaultsOnEdit,
   calculateWeeklyTotals,
   createBlankTimesheet,
   createNewTimesheetId,
   createSampleTimesheet,
   formatIsoToUKDate,
+  getCurrentTimeHHMM,
   getCurrentWeekSundayISO,
   getDayDateDDMM,
+  getPreviousDayKey,
+  getTodayDDMM,
+  getTodayDayKey,
   isDayWorked,
+  normalizeTimeInput,
   snapToSundayISO,
 } from './utils/time';
 import {resetViewportView} from './utils/viewport';
@@ -223,6 +236,11 @@ export default function App() {
     }
     return null;
   });
+  const [quickPanel, setQuickPanel] = useState<QuickDockTab | null>(null);
+  const [holdingTab, setHoldingTab] = useState<QuickDockTab | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdOriginRef = useRef<{x: number; y: number} | null>(null);
+  const suppressClickTabRef = useRef<QuickDockTab | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [pdfExportScope, setPdfExportScope] = useState<PaperFormView>('both');
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -283,18 +301,22 @@ export default function App() {
     }
   }, [dockPanel]);
 
-  // Close open bottom dock panel on outside tap or Escape (ignore nested dialog overlays)
+  // Close open bottom dock panel or quick menu on outside tap or Escape (ignore nested dialog overlays)
   useEffect(() => {
-    if (!dockPanel) return;
+    if (!dockPanel && !quickPanel) return;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('[role="dialog"], [data-modal-overlay="true"]')) return;
       if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
         setDockPanel(null);
+        setQuickPanel(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showHowTo && !newWeekOpen) setDockPanel(null);
+      if (e.key === 'Escape' && !showHowTo && !showAccount && !newWeekOpen) {
+        setDockPanel(null);
+        setQuickPanel(null);
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -302,7 +324,15 @@ export default function App() {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [dockPanel, showHowTo, newWeekOpen]);
+  }, [dockPanel, quickPanel, showHowTo, showAccount, newWeekOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleNavReset = () => resetViewportView({blur: true, force: true});
@@ -819,6 +849,262 @@ export default function App() {
     }
   };
 
+  // 1-second long-press handlers for Quick Context Menus
+  const HOLD_DURATION_MS = 1000;
+
+  const cancelDockHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdOriginRef.current = null;
+    setHoldingTab(null);
+  }, []);
+
+  const startDockHold = useCallback(
+    (tab: QuickDockTab, e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      cancelDockHold();
+      suppressClickTabRef.current = null;
+      holdOriginRef.current = {x: e.clientX, y: e.clientY};
+      setHoldingTab(tab);
+      holdTimerRef.current = window.setTimeout(() => {
+        holdTimerRef.current = null;
+        holdOriginRef.current = null;
+        setHoldingTab(null);
+        suppressClickTabRef.current = tab;
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(18);
+          } catch {
+            // Ignore unsupported vibrate errors
+          }
+        }
+        setDockPanel(null);
+        setQuickPanel((prev) => (prev === tab ? null : tab));
+      }, HOLD_DURATION_MS);
+    },
+    [cancelDockHold]
+  );
+
+  const moveDockHold = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      const origin = holdOriginRef.current;
+      if (!origin) return;
+      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) {
+        cancelDockHold();
+      }
+    },
+    [cancelDockHold]
+  );
+
+  const handleDockButtonClick = (tab: QuickDockTab, onNormalClick: () => void) => {
+    if (suppressClickTabRef.current === tab) {
+      suppressClickTabRef.current = null;
+      return;
+    }
+    setQuickPanel(null);
+    onNormalClick();
+  };
+
+  const todayKey = getTodayDayKey();
+  const prevDayKey = getPreviousDayKey(todayKey);
+
+  const handleQuickClockToday = (field: 'startTime' | 'finishTime') => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const rawNow = getCurrentTimeHHMM();
+    const now = normalizeTimeInput(rawNow) || rawNow;
+    const curDay = activeSheet.days[todayKey];
+    const patch = applyDayDefaultsOnEdit(curDay, {[field]: now}, profile);
+    handleSheetChange(
+      {
+        ...activeSheet,
+        days: {
+          ...activeSheet.days,
+          [todayKey]: {...curDay, ...patch},
+        },
+      },
+      `discrete:quick_${field}`
+    );
+    setQuickPanel(null);
+    showToast(
+      `${field === 'startTime' ? 'Clocked in' : 'Clocked out'} (${DAY_LABELS_ACE[todayKey]}): ${now}`
+    );
+  };
+
+  const handleQuickCopyPrevDay = () => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    if (!prevDayKey) return;
+    const src = activeSheet.days[prevDayKey];
+    const dest = activeSheet.days[todayKey];
+    handleSheetChange(
+      {
+        ...activeSheet,
+        days: {
+          ...activeSheet.days,
+          [todayKey]: {
+            ...dest,
+            startTime: src.startTime,
+            breakTaken: src.breakTaken,
+            finishTime: src.finishTime,
+            customerName: src.customerName,
+            poa: src.poa,
+            nightOutAce: src.nightOutAce,
+            nightOutBaarda: src.nightOutBaarda,
+          },
+        },
+      },
+      'discrete:quickCopyPrevDay'
+    );
+    setQuickPanel(null);
+    showToast(`Copied ${DAY_LABELS_ACE[prevDayKey]} → ${DAY_LABELS_ACE[todayKey]}`);
+  };
+
+  const handleQuickToggleLock = () => {
+    const nextStatus = activeSheet.status === 'submitted' ? 'draft' : 'submitted';
+    handleSheetChange({...activeSheet, status: nextStatus}, 'discrete:status');
+    setQuickPanel(null);
+    showToast(nextStatus === 'submitted' ? 'Week locked' : 'Week reopened as draft');
+  };
+
+  const handleUndoSteps = (steps: number) => {
+    if (undoStack.length === 0) return;
+    const count = Math.min(steps, undoStack.length);
+    const targetIdx = undoStack.length - count;
+    const targetSnapshot = undoStack[targetIdx];
+    lastUndoBurstRef.current = null;
+    persistSheet(targetSnapshot);
+    setUndoStack((prev) => prev.slice(0, targetIdx));
+    setQuickPanel(null);
+    showToast(`Undid ${count} change${count === 1 ? '' : 's'}`);
+  };
+
+  const handleQuickClearToday = () => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const keptDate =
+      activeSheet.days[todayKey]?.date || getDayDateDDMM(activeSheet.weekCommencing, todayKey);
+    handleSheetChange(
+      {
+        ...activeSheet,
+        days: {
+          ...activeSheet.days,
+          [todayKey]: createEmptyDay(keptDate),
+        },
+      },
+      'discrete:clearToday'
+    );
+    setQuickPanel(null);
+    showToast(`Cleared ${DAY_LABELS_ACE[todayKey]}`);
+  };
+
+  const handleQuickResetBreaks = () => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const defBreak = profile.defaultBreak.trim() || '45min';
+    const nextDays = {...activeSheet.days};
+    let updatedCount = 0;
+    for (const dk of DAY_KEYS) {
+      if (isDayWorked(nextDays[dk])) {
+        nextDays[dk] = {...nextDays[dk], breakTaken: defBreak};
+        updatedCount += 1;
+      }
+    }
+    if (updatedCount > 0) {
+      handleSheetChange({...activeSheet, days: nextDays}, 'discrete:resetBreaks');
+    }
+    setQuickPanel(null);
+    showToast(
+      updatedCount > 0
+        ? `Reset ${updatedCount} break${updatedCount === 1 ? '' : 's'} to ${defBreak}`
+        : 'No worked days to update'
+    );
+  };
+
+  const handleQuickClearNotesAndWashes = () => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    handleSheetChange(
+      {
+        ...activeSheet,
+        additionalNotes: '',
+        truckWashDate: '',
+        trailerWashDate: '',
+        trailerWashInternalDate: '',
+      },
+      'discrete:clearNotesWash'
+    );
+    setQuickPanel(null);
+    showToast('Cleared notes & wash dates');
+  };
+
+  const handleQuickApplyProfileDefaults = () => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const synced = applyProfileDefaultsToDraft(activeSheet, null, profile);
+    const nextDays = {...synced.days};
+    for (const dk of DAY_KEYS) {
+      const d = nextDays[dk];
+      if (!isDayWorked(d)) continue;
+      nextDays[dk] = {
+        ...d,
+        customerName: d.customerName.trim() ? d.customerName : profile.defaultCustomer,
+        breakTaken: d.breakTaken.trim() ? d.breakTaken : profile.defaultBreak || '45min',
+      };
+    }
+    handleSheetChange({...synced, days: nextDays}, 'discrete:applyDefaults');
+    setQuickPanel(null);
+    showToast('Applied driver defaults to sheet');
+  };
+
+  const handleQuickStampWashToday = (field: 'truckWashDate' | 'trailerWashDate') => {
+    if (activeSheet.status === 'submitted') {
+      setQuickPanel(null);
+      showToast('This week is locked. Duplicate it to edit.');
+      return;
+    }
+    const todayDDMM = getTodayDDMM();
+    handleSheetChange({...activeSheet, [field]: todayDDMM}, `discrete:${field}`);
+    setQuickPanel(null);
+    showToast(`${field === 'truckWashDate' ? 'Truck' : 'Trailer'} wash set to ${todayDDMM}`);
+  };
+
+  const handleQuickPdfShare = async (scope: PaperFormView) => {
+    setQuickPanel(null);
+    resetViewportView({blur: true});
+    const m = await import('./utils/pdfExport');
+    const res = await m.shareTimesheetPdf(activeSheet, scope);
+    if (res === 'downloaded') showToast('PDF saved');
+  };
+
+  const handleQuickPdfDownloadBoth = async () => {
+    setQuickPanel(null);
+    resetViewportView({blur: true});
+    const m = await import('./utils/pdfExport');
+    m.exportCombinedPdf(activeSheet);
+    showToast('PDF downloaded to Files');
+  };
+
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Compact Slim Top Header */}
@@ -1299,42 +1585,164 @@ export default function App() {
           </div>
         )}
 
-        {/* 5-Button One-Handed Bottom Dock */}
+        {quickPanel && (
+          <QuickMenuDrawer
+            tab={quickPanel}
+            sheet={activeSheet}
+            profile={profile}
+            todayKey={todayKey}
+            prevDayKey={prevDayKey}
+            undoCount={undoStack.length}
+            formView={formView}
+            zoomMode={zoomMode}
+            pinchZoom={pinchZoom}
+            activeScale={activeScale}
+            isFullscreen={isFullscreen}
+            darkMode={darkMode}
+            timesheetsCount={timesheets.length}
+            cloudUser={cloudUser}
+            cloudConnected={cloudConnected}
+            onClose={() => setQuickPanel(null)}
+            onClockInToday={() => handleQuickClockToday('startTime')}
+            onClockOutToday={() => handleQuickClockToday('finishTime')}
+            onCopyPrevDayToToday={handleQuickCopyPrevDay}
+            onDuplicateWeek={() => {
+              handleDuplicate(activeSheet);
+              setQuickPanel(null);
+              showToast('Duplicated week as draft');
+            }}
+            onToggleLockWeek={handleQuickToggleLock}
+            onCreateNewWeek={() => {
+              setQuickPanel(null);
+              handleCreateNewWeek();
+            }}
+            onUndoSteps={handleUndoSteps}
+            onClearTodayOnly={handleQuickClearToday}
+            onResetAllBreaks={handleQuickResetBreaks}
+            onClearNotesAndWashes={handleQuickClearNotesAndWashes}
+            onOpenFullClear={() => {
+              setQuickPanel(null);
+              setDockPanel('undo');
+              setConfirmClear(true);
+            }}
+            onSelectZoomPreset={(mode, pinch) => {
+              setZoomMode(mode);
+              setPinchZoom(pinch);
+              setQuickPanel(null);
+              resetViewportView({blur: true, resetInnerScroll: mode === 'actual' || pinch > 1.05});
+            }}
+            onSelectFormView={(view) => {
+              setQuickPanel(null);
+              handleSelectFormView(view);
+            }}
+            onToggleFullscreen={() => {
+              setQuickPanel(null);
+              setShowHowTo(false);
+              setIsFullscreen((f) => !f);
+            }}
+            onToggleDarkMode={() => {
+              setDarkMode((d) => !d);
+              setQuickPanel(null);
+            }}
+            onApplyProfileDefaults={handleQuickApplyProfileDefaults}
+            onStampWashToday={handleQuickStampWashToday}
+            onOpenSavedWeeks={() => {
+              setQuickPanel(null);
+              setToolsSubTab('archive');
+              setDockPanel('tools');
+            }}
+            onQuickSyncOrAccount={() => {
+              setQuickPanel(null);
+              if (cloudUser && cloudConnected) {
+                void handlePushCloud().then(() => showToast('Synced to cloud account'));
+              } else {
+                setShowAccount(true);
+              }
+            }}
+            onOpenHowTo={() => {
+              setQuickPanel(null);
+              setShowHowTo(true);
+            }}
+            onQuickPdfShare={(scope) => void handleQuickPdfShare(scope)}
+            onQuickPdfWhatsApp={() => {
+              setQuickPanel(null);
+              void handlePdfAction('whatsapp');
+            }}
+            onQuickPdfDownloadBoth={() => void handleQuickPdfDownloadBoth()}
+            onQuickPdfPrint={() => {
+              setQuickPanel(null);
+              void handlePdfAction('print');
+            }}
+          />
+        )}
+
+        {/* 5-Button One-Handed Bottom Dock (Tap = Drawer · Hold 1s = Quick Menu) */}
         <nav aria-label="Paper navigation">
           <div className="max-w-2xl mx-auto grid grid-cols-5 h-[58px]">
             <button
               type="button"
-              onClick={() => setDockPanel((p) => (p === 'week' ? null : 'week'))}
-              aria-expanded={dockPanel === 'week'}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                dockPanel === 'week' || dockPanel === null
+              onPointerDown={(e) => startDockHold('week', e)}
+              onPointerMove={moveDockHold}
+              onPointerUp={cancelDockHold}
+              onPointerCancel={cancelDockHold}
+              onPointerLeave={cancelDockHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() =>
+                handleDockButtonClick('week', () =>
+                  setDockPanel((p) => (p === 'week' ? null : 'week'))
+                )
+              }
+              aria-expanded={dockPanel === 'week' || quickPanel === 'week'}
+              title="Tap for Week · Hold 1s for Quick Week"
+              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                quickPanel === 'week' || dockPanel === 'week' || (dockPanel === null && quickPanel === null)
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
+              {holdingTab === 'week' && (
+                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
+              )}
               <FileSpreadsheet
                 className="w-[19px] h-[19px]"
-                strokeWidth={dockPanel === 'week' || dockPanel === null ? 2.4 : 1.8}
+                strokeWidth={
+                  quickPanel === 'week' || dockPanel === 'week' || (dockPanel === null && quickPanel === null)
+                    ? 2.4
+                    : 1.8
+                }
               />
               <span className="text-[10.5px] leading-none font-semibold">Week</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setDockPanel((p) => (p === 'undo' ? null : 'undo'))}
-              aria-expanded={dockPanel === 'undo'}
-              title="Undo last edit or Clear sheet"
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors select-none cursor-pointer ${
-                dockPanel === 'undo'
+              onPointerDown={(e) => startDockHold('undo', e)}
+              onPointerMove={moveDockHold}
+              onPointerUp={cancelDockHold}
+              onPointerCancel={cancelDockHold}
+              onPointerLeave={cancelDockHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() =>
+                handleDockButtonClick('undo', () =>
+                  setDockPanel((p) => (p === 'undo' ? null : 'undo'))
+                )
+              }
+              aria-expanded={dockPanel === 'undo' || quickPanel === 'undo'}
+              title="Tap for Undo/Clear · Hold 1s for Quick Undo"
+              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                quickPanel === 'undo' || dockPanel === 'undo'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : undoStack.length > 0
                     ? 'text-slate-800 dark:text-slate-100'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
+              {holdingTab === 'undo' && (
+                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
+              )}
               <Undo2
                 className="w-[19px] h-[19px]"
-                strokeWidth={dockPanel === 'undo' ? 2.4 : 2.0}
+                strokeWidth={quickPanel === 'undo' || dockPanel === 'undo' ? 2.4 : 2.0}
               />
               <span className="text-[10.5px] leading-none font-medium">
                 {undoStack.length > 0 ? `Undo (${undoStack.length})` : 'Undo'}
@@ -1343,37 +1751,68 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setDockPanel((p) => (p === 'view' ? null : 'view'))}
-              aria-expanded={dockPanel === 'view'}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                dockPanel === 'view'
+              onPointerDown={(e) => startDockHold('view', e)}
+              onPointerMove={moveDockHold}
+              onPointerUp={cancelDockHold}
+              onPointerCancel={cancelDockHold}
+              onPointerLeave={cancelDockHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() =>
+                handleDockButtonClick('view', () =>
+                  setDockPanel((p) => (p === 'view' ? null : 'view'))
+                )
+              }
+              aria-expanded={dockPanel === 'view' || quickPanel === 'view'}
+              title="Tap for View · Hold 1s for Quick View"
+              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                quickPanel === 'view' || dockPanel === 'view'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
+              {holdingTab === 'view' && (
+                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
+              )}
               <SlidersHorizontal
                 className="w-[19px] h-[19px]"
-                strokeWidth={dockPanel === 'view' ? 2.4 : 1.9}
+                strokeWidth={quickPanel === 'view' || dockPanel === 'view' ? 2.4 : 1.9}
               />
               <span className="text-[10.5px] leading-none font-medium">View</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setToolsSubTab('driver');
-                setDockPanel((p) => (p === 'tools' ? null : 'tools'));
-              }}
-              aria-expanded={dockPanel === 'tools'}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                dockPanel === 'tools'
+              onPointerDown={(e) => startDockHold('tools', e)}
+              onPointerMove={moveDockHold}
+              onPointerUp={cancelDockHold}
+              onPointerCancel={cancelDockHold}
+              onPointerLeave={cancelDockHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() =>
+                handleDockButtonClick('tools', () => {
+                  setToolsSubTab('driver');
+                  setDockPanel((p) => (p === 'tools' ? null : 'tools'));
+                })
+              }
+              aria-expanded={dockPanel === 'tools' || quickPanel === 'tools'}
+              title="Tap for Tools · Hold 1s for Quick Tools"
+              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                quickPanel === 'tools' || dockPanel === 'tools'
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              <Wrench className="w-[19px] h-[19px]" strokeWidth={dockPanel === 'tools' ? 2.4 : 1.8} />
+              {holdingTab === 'tools' && (
+                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
+              )}
+              <Wrench
+                className="w-[19px] h-[19px]"
+                strokeWidth={quickPanel === 'tools' || dockPanel === 'tools' ? 2.4 : 1.8}
+              />
               <span
-                className={`text-[10.5px] leading-none ${dockPanel === 'tools' ? 'font-semibold' : 'font-medium'}`}
+                className={`text-[10.5px] leading-none ${
+                  quickPanel === 'tools' || dockPanel === 'tools' ? 'font-semibold' : 'font-medium'
+                }`}
               >
                 Tools
               </span>
@@ -1381,20 +1820,32 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => {
-                setPdfExportScope(formView);
-                setDockPanel((p) => (p === 'pdf' ? null : 'pdf'));
-              }}
-              aria-expanded={dockPanel === 'pdf'}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                dockPanel === 'pdf'
+              onPointerDown={(e) => startDockHold('pdf', e)}
+              onPointerMove={moveDockHold}
+              onPointerUp={cancelDockHold}
+              onPointerCancel={cancelDockHold}
+              onPointerLeave={cancelDockHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() =>
+                handleDockButtonClick('pdf', () => {
+                  setPdfExportScope(formView);
+                  setDockPanel((p) => (p === 'pdf' ? null : 'pdf'));
+                })
+              }
+              aria-expanded={dockPanel === 'pdf' || quickPanel === 'pdf'}
+              title="Tap for PDF · Hold 1s for Quick PDF"
+              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                quickPanel === 'pdf' || dockPanel === 'pdf'
                   ? 'text-indigo-600 dark:text-indigo-400'
                   : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400'
               }`}
             >
+              {holdingTab === 'pdf' && (
+                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-indigo-600 dark:bg-indigo-400" />
+              )}
               <Share2
                 className="w-[19px] h-[19px]"
-                strokeWidth={dockPanel === 'pdf' ? 2.4 : 2.0}
+                strokeWidth={quickPanel === 'pdf' || dockPanel === 'pdf' ? 2.4 : 2.0}
               />
               <span className="text-[10.5px] leading-none font-semibold">PDF</span>
             </button>
