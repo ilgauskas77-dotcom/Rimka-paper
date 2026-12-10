@@ -90,6 +90,9 @@ const PaperHowToModal = lazy(() =>
 const AccountModal = lazy(() =>
   import('./components/AccountModal').then((m) => ({default: m.AccountModal}))
 );
+const AppIconPreviewModal = lazy(() =>
+  import('./components/AppIconPreviewModal').then((m) => ({default: m.AppIconPreviewModal}))
+);
 
 type DockPanel = 'week' | 'undo' | 'view' | 'tools' | 'pdf' | null;
 
@@ -219,6 +222,21 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHowTo, setShowHowTo] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [showIconPreview, setShowIconPreview] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('rs_icon_preview_seen_v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const closeIconPreview = useCallback(() => {
+    try {
+      localStorage.setItem('rs_icon_preview_seen_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowIconPreview(false);
+  }, []);
   const [newWeekOpen, setNewWeekOpen] = useState(false);
   const [newWeekDate, setNewWeekDate] = useState<string>(() => getCurrentWeekSundayISO());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -313,7 +331,7 @@ export default function App() {
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showHowTo && !showAccount && !newWeekOpen) {
+      if (e.key === 'Escape' && !showHowTo && !showAccount && !showIconPreview && !newWeekOpen) {
         setDockPanel(null);
         setQuickPanel(null);
       }
@@ -324,7 +342,7 @@ export default function App() {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [dockPanel, quickPanel, showHowTo, showAccount, newWeekOpen]);
+  }, [dockPanel, quickPanel, showHowTo, showAccount, showIconPreview, newWeekOpen]);
 
   useEffect(() => {
     return () => {
@@ -903,6 +921,10 @@ export default function App() {
       suppressClickTabRef.current = null;
       return;
     }
+    if (quickPanel === tab) {
+      setQuickPanel(null);
+      return;
+    }
     setQuickPanel(null);
     onNormalClick();
   };
@@ -1112,8 +1134,13 @@ export default function App() {
         <div className="h-12 px-3 sm:px-5 max-w-[1600px] mx-auto flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setDockPanel(null)}
-            className="flex items-center gap-2 min-w-0 cursor-pointer"
+            onClick={() => {
+              setDockPanel(null);
+              setQuickPanel(null);
+              setShowIconPreview(true);
+            }}
+            title="Peržiūrėti dabartinę programėlės ikonėlę"
+            className="flex items-center gap-2 min-w-0 cursor-pointer rounded-lg hover:bg-slate-100/80 dark:hover:bg-slate-800/70 pr-1.5 py-0.5 transition-colors"
           >
             <img
               src="/pwa-192x192.png"
@@ -2022,6 +2049,12 @@ export default function App() {
             onPullCloud={handlePullCloud}
             onClose={() => setShowAccount(false)}
           />
+        </Suspense>
+      )}
+
+      {showIconPreview && (
+        <Suspense fallback={null}>
+          <AppIconPreviewModal onClose={closeIconPreview} />
         </Suspense>
       )}
 
