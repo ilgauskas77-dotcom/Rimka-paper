@@ -224,7 +224,10 @@ export default function App() {
 
   const [viewMode, setViewMode] = useState<'paper' | 'card'>(() => {
     try {
-      return localStorage.getItem('rs_timesheet_view_mode') === 'card' ? 'card' : 'paper';
+      const saved = localStorage.getItem('rs_timesheet_view_mode');
+      if (saved === 'card' || saved === 'paper') return saved;
+      if (typeof window !== 'undefined' && window.innerWidth < 640) return 'card';
+      return 'paper';
     } catch {
       return 'paper';
     }
@@ -253,6 +256,7 @@ export default function App() {
   const [newWeekOpen, setNewWeekOpen] = useState(false);
   const [newWeekDate, setNewWeekDate] = useState<string>(() => getCurrentWeekSundayISO());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastCanUndo, setToastCanUndo] = useState<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
 
   // One-handed bottom dock controls
@@ -682,12 +686,14 @@ export default function App() {
     setDockPanel(null);
   };
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, options?: {undo?: boolean}) => {
     setToastMsg(msg);
+    setToastCanUndo(Boolean(options?.undo));
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToastMsg(null);
-    }, 2800);
+      setToastCanUndo(false);
+    }, options?.undo ? 4200 : 2800);
   }, []);
 
   const handleCreateNewWeek = () => {
@@ -1092,7 +1098,7 @@ export default function App() {
       'discrete:clearToday'
     );
     setQuickPanel(null);
-    showToast(`Cleared ${DAY_LABELS_ACE[todayKey]}`);
+    showToast(`Cleared ${DAY_LABELS_ACE[todayKey]}`, {undo: true});
   };
 
   const handleQuickResetBreaks = () => {
@@ -1220,10 +1226,30 @@ export default function App() {
     [timesheets, activeSheet]
   );
 
+  const recentRoutes = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const ordered = [activeSheet, ...timesheets];
+    for (const sheet of ordered) {
+      for (let i = DAY_KEYS.length - 1; i >= 0; i -= 1) {
+        const raw = sheet.days[DAY_KEYS[i]]?.route?.trim();
+        if (!raw) continue;
+        const norm = raw.toLowerCase();
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        out.push(raw);
+        if (out.length >= 8) return out;
+      }
+    }
+    return out;
+  }, [activeSheet, timesheets]);
+
   const todayEntry = activeSheet.days[todayKey];
-  const quickClockAction: 'startTime' | 'finishTime' = !todayEntry?.startTime.trim()
+  const quickClockAction: 'startTime' | 'finishTime' | 'done' = !todayEntry?.startTime.trim()
     ? 'startTime'
-    : 'finishTime';
+    : !todayEntry?.finishTime.trim()
+      ? 'finishTime'
+      : 'done';
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
@@ -1296,8 +1322,8 @@ export default function App() {
       {/* Main Content Stage — Compact Live Summary + Paper / Day Card View */}
       <main className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-2 sm:py-2.5 sm:px-4 max-w-[1600px] w-full mx-auto">
         {!isFullscreen && (
-          <div className="no-print shrink-0 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2 min-w-0 font-mono tabular-nums text-[11px] sm:text-xs text-slate-700 dark:text-slate-200">
+          <div className="no-print shrink-0 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="flex items-center gap-1.5 min-w-0 font-mono tabular-nums text-[11px] sm:text-xs text-slate-700 dark:text-slate-200">
               <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
                 {weeklyTotals.workedDays}d
               </span>
@@ -1307,8 +1333,8 @@ export default function App() {
               </span>
               {weeklyTotals.mileageDelta !== null && (
                 <>
-                  <span className="text-slate-300 dark:text-slate-700 hidden xs:inline">·</span>
-                  <span className="hidden xs:inline text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
+                  <span className="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
+                  <span className="hidden sm:inline text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
                     {weeklyTotals.mileageDelta.toLocaleString()} mi
                   </span>
                 </>
@@ -1318,12 +1344,41 @@ export default function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                disabled={activeSheet.status === 'submitted'}
-                onClick={() => handleQuickClockToday(quickClockAction)}
-                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                disabled={activeSheet.status === 'submitted' && quickClockAction !== 'done'}
+                onClick={() => {
+                  if (quickClockAction === 'done') {
+                    setViewMode('card');
+                    setSelectedDayKey(todayKey);
+                    showToast(`${DAY_LABELS_ACE[todayKey]} shift already logged`);
+                    return;
+                  }
+                  handleQuickClockToday(quickClockAction);
+                }}
+                className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg disabled:opacity-40 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                  quickClockAction === 'done'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    : 'bg-emerald-700 hover:bg-emerald-600 text-white'
+                }`}
               >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>{quickClockAction === 'startTime' ? 'Start Now' : 'Finish Now'}</span>
+                {quickClockAction === 'done' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="sm:hidden">
+                  {quickClockAction === 'startTime'
+                    ? 'Start'
+                    : quickClockAction === 'finishTime'
+                      ? 'Finish'
+                      : 'Done'}
+                </span>
+                <span className="hidden sm:inline">
+                  {quickClockAction === 'startTime'
+                    ? 'Start Now'
+                    : quickClockAction === 'finishTime'
+                      ? 'Finish Now'
+                      : 'Today Done'}
+                </span>
               </button>
 
               <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
@@ -1331,20 +1386,21 @@ export default function App() {
                   type="button"
                   onClick={() => setViewMode('card')}
                   aria-pressed={viewMode === 'card'}
-                  className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[30px] px-1.5 sm:px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     viewMode === 'card'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>Day Card</span>
+                  <span className="sm:hidden">Card</span>
+                  <span className="hidden sm:inline">Day Card</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('paper')}
                   aria-pressed={viewMode === 'paper'}
-                  className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[30px] px-1.5 sm:px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
                     viewMode === 'paper'
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1378,9 +1434,11 @@ export default function App() {
               selectedDay={selectedDayKey}
               onSelectDay={setSelectedDayKey}
               previousMileageEnd={previousMileageEnd}
+              recentRoutes={recentRoutes}
               focusRequest={focusRequest}
               onChange={handleSheetChange}
               onDuplicate={() => handleDuplicate(activeSheet)}
+              onDayCleared={(dayLabel) => showToast(`Cleared ${dayLabel}`, {undo: true})}
             />
           ) : (
             <PaperSheetView
@@ -1902,36 +1960,63 @@ export default function App() {
               </span>
             </button>
 
-            <button
-              type="button"
-              onPointerDown={(e) => startDockHold('zoom', e)}
-              onPointerMove={moveDockHold}
-              onPointerUp={cancelDockHold}
-              onPointerCancel={cancelDockHold}
-              onPointerLeave={cancelDockHold}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={handleZoomButtonClick}
-              aria-pressed={isZoomedIn}
-              title="Tap for 100% / Fit · Hold 1s for 200%"
-              className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                isZoomedIn
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {holdingTab === 'zoom' && (
-                <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
-              )}
-              <ZoomIn
-                className="w-[19px] h-[19px] -scale-x-100"
-                strokeWidth={isZoomedIn ? 2.4 : 1.9}
-              />
-              <span
-                className={`text-[10.5px] leading-none ${isZoomedIn ? 'font-semibold' : 'font-medium'}`}
+            {viewMode === 'card' && !isFullscreen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDockPanel(null);
+                  setQuickPanel(null);
+                  if (selectedDayKey !== todayKey) {
+                    setSelectedDayKey(todayKey);
+                    showToast(`Jumped to ${DAY_LABELS_ACE[todayKey]}`);
+                  } else {
+                    setViewMode('paper');
+                  }
+                }}
+                title={selectedDayKey !== todayKey ? 'Jump to Today' : 'Switch to Paper View'}
+                className="relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               >
-                Zoom
-              </span>
-            </button>
+                {selectedDayKey !== todayKey ? (
+                  <Calendar className="w-[19px] h-[19px]" strokeWidth={1.9} />
+                ) : (
+                  <FileText className="w-[19px] h-[19px]" strokeWidth={1.9} />
+                )}
+                <span className="text-[10.5px] leading-none font-medium">
+                  {selectedDayKey !== todayKey ? 'Today' : 'Paper'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onPointerDown={(e) => startDockHold('zoom', e)}
+                onPointerMove={moveDockHold}
+                onPointerUp={cancelDockHold}
+                onPointerCancel={cancelDockHold}
+                onPointerLeave={cancelDockHold}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={handleZoomButtonClick}
+                aria-pressed={isZoomedIn}
+                title="Tap for 100% / Fit · Hold 1s for 200%"
+                className={`relative overflow-hidden select-none min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  isZoomedIn
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {holdingTab === 'zoom' && (
+                  <span className="dock-hold-bar pointer-events-none absolute top-0 left-0 right-0 h-[2.5px] bg-emerald-600 dark:bg-emerald-400" />
+                )}
+                <ZoomIn
+                  className="w-[19px] h-[19px] -scale-x-100"
+                  strokeWidth={isZoomedIn ? 2.4 : 1.9}
+                />
+                <span
+                  className={`text-[10.5px] leading-none ${isZoomedIn ? 'font-semibold' : 'font-medium'}`}
+                >
+                  Zoom
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -2140,10 +2225,24 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="no-print fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-emerald-700 text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg whitespace-nowrap"
+          className="no-print fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-emerald-700 text-white px-3.5 py-2 text-xs sm:text-sm font-semibold shadow-lg whitespace-nowrap"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{toastMsg}</span>
+          {toastCanUndo && undoStack.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+                setToastMsg(null);
+                setToastCanUndo(false);
+                handleUndo();
+              }}
+              className="ml-1 px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold underline underline-offset-2 cursor-pointer"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 

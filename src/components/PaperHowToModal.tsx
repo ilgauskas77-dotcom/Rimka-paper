@@ -84,14 +84,14 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 Use the switch above the sheet to choose <UiKey>Day Card</UiKey> (large,
-                phone-friendly inputs for one day at a time, fridge presets{' '}
-                <UiKey>-18°</UiKey>/<UiKey>+1°</UiKey>/<UiKey>+4°</UiKey>, and inline signature) or{' '}
-                <UiKey>Paper</UiKey> (the exact printable A4 sheets).
+                phone-friendly inputs for one day at a time, swipe left/right between days, quick{' '}
+                <UiKey>Break</UiKey>/<UiKey>POA</UiKey>/fridge presets, recent routes, and inline
+                signature) or <UiKey>Paper</UiKey> (the exact printable A4 sheets).
               </li>
               <li>
-                The live summary bar shows worked days, net hours, weekly miles, and a one-tap{' '}
-                <UiKey>Start Now</UiKey> / <UiKey>Finish Now</UiKey> button. In{' '}
-                <UiKey>Paper</UiKey> mode, tap the expand icon for <UiKey>Full Screen</UiKey>.
+                The live summary bar shows worked days, net hours, weekly miles, and a smart{' '}
+                <UiKey>Start Now</UiKey> / <UiKey>Finish Now</UiKey> / <UiKey>Done</UiKey> button.
+                In <UiKey>Paper</UiKey> mode, tap the expand icon for <UiKey>Full Screen</UiKey>.
               </li>
               <li>
                 Tap <UiKey>Week</UiKey> at the bottom to switch between <UiKey>Ace</UiKey>,{' '}

@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   ChevronDown,
   Clock,
@@ -41,6 +42,8 @@ import {CheckTarget} from '../utils/validation';
 import {SignaturePad} from './SignaturePad';
 
 const FRIDGE_PRESETS = ['-18', '+1', '+4'] as const;
+const BREAK_PRESETS = ['0min', '15min', '30min', '45min', '1h'] as const;
+const POA_PRESETS = ['30min', '1h', '2h'] as const;
 
 interface MobileDayCardViewProps {
   sheet: WeeklyTimesheet;
@@ -48,9 +51,11 @@ interface MobileDayCardViewProps {
   selectedDay: DayKey;
   onSelectDay: (dayKey: DayKey) => void;
   previousMileageEnd: {mileageEnd: string; weekCommencing: string} | null;
+  recentRoutes?: string[];
   focusRequest: {target: CheckTarget; nonce: number} | null;
   onChange: (next: WeeklyTimesheet, fieldKey?: string) => void;
   onDuplicate: () => void;
+  onDayCleared?: (dayLabel: string) => void;
 }
 
 export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
@@ -59,13 +64,17 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
   selectedDay,
   onSelectDay,
   previousMileageEnd,
+  recentRoutes = [],
   focusRequest,
   onChange,
   onDuplicate,
+  onDayCleared,
 }) => {
   const [openExtras, setOpenExtras] = useState<'week' | 'sign' | null>(null);
+  const [confirmClearDay, setConfirmClearDay] = useState(false);
   const isLocked = sheet.status === 'submitted';
 
+  const swipeStartRef = useRef<{x: number; y: number} | null>(null);
   const employeeNameRef = useRef<HTMLInputElement | null>(null);
   const vehicleRegRef = useRef<HTMLInputElement | null>(null);
   const mileageStartRef = useRef<HTMLInputElement | null>(null);
@@ -73,6 +82,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
   const startTimeRef = useRef<HTMLInputElement | null>(null);
   const finishTimeRef = useRef<HTMLInputElement | null>(null);
   const signatureSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setConfirmClearDay(false);
+  }, [selectedDay, sheet.id]);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -205,15 +218,55 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
       },
       `discrete:clearDay_${selectedDay}`
     );
+    setConfirmClearDay(false);
+    onDayCleared?.(DAY_LABELS_ACE[selectedDay]);
+  };
+
+  const handleCardTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, canvas, button')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+  };
+
+  const handleCardTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (!swipeStartRef.current || e.changedTouches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const idx = DAY_KEYS.indexOf(selectedDay);
+    if (dx < 0 && idx < DAY_KEYS.length - 1) {
+      onSelectDay(DAY_KEYS[idx + 1]);
+    } else if (dx > 0 && idx > 0) {
+      onSelectDay(DAY_KEYS[idx - 1]);
+    }
   };
 
   const inputCls =
     'w-full min-h-[44px] bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600 disabled:opacity-60';
 
   const hasSignature = Boolean(sheet.signatureDataUrl?.startsWith('data:image/png;base64,'));
+  const missingWeekItems = [
+    !sheet.employeeName.trim() ? 'name' : null,
+    !sheet.vehicleReg.trim() ? 'reg' : null,
+    !sheet.mileageStart.trim() || !sheet.mileageEnd.trim() ? 'miles' : null,
+  ].filter(Boolean) as string[];
+  const suggestedRoutes = recentRoutes
+    .filter((r) => r.trim() && r.trim().toLowerCase() !== day.route.trim().toLowerCase())
+    .slice(0, 5);
 
   return (
-    <div className="h-full overflow-y-auto sheet-scroll pb-4 space-y-3">
+    <div className="h-full overflow-y-auto sheet-scroll pb-24 space-y-3">
       {isLocked && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
           <div className="flex items-center gap-2 font-medium">
@@ -279,7 +332,11 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
 
       {/* Selected Day Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-        <section className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+        <section
+          onTouchStart={handleCardTouchStart}
+          onTouchEnd={handleCardTouchEnd}
+          className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
@@ -302,24 +359,45 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
 
             {!isLocked && (
               <div className="flex items-center gap-1.5">
-                {prevDayKey && (
-                  <button
-                    type="button"
-                    onClick={copyPrevDay}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>Copy {DAY_LABELS_ACE[prevDayKey]}</span>
-                  </button>
+                {confirmClearDay ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearDay(false)}
+                      className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearSelectedDay}
+                      className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Clear {DAY_LABELS_ACE[selectedDay]}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {prevDayKey && (
+                      <button
+                        type="button"
+                        onClick={copyPrevDay}
+                        className="min-h-[40px] inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                        <span>Copy {DAY_LABELS_ACE[prevDayKey]}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearDay(true)}
+                      aria-label="Clear day"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:border-red-300 dark:text-slate-400 dark:hover:text-red-400 cursor-pointer"
+                    >
+                      <Eraser className="w-4 h-4" />
+                    </button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={clearSelectedDay}
-                  aria-label="Clear day"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:border-red-300 dark:text-slate-400 dark:hover:text-red-400 cursor-pointer"
-                >
-                  <Eraser className="w-4 h-4" />
-                </button>
               </div>
             )}
           </div>
@@ -362,8 +440,8 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Break Taken
               </label>
               <input
@@ -383,6 +461,24 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                 }}
                 className={`${inputCls} font-mono tabular-nums text-base`}
               />
+              {!isLocked && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {BREAK_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => updateDay({breakTaken: preset}, 'breakTaken')}
+                      className={`min-h-[30px] px-2 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
+                        day.breakTaken === preset
+                          ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {preset === '0min' ? '0' : preset.replace('min', 'm')}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -422,13 +518,14 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
             </div>
           </div>
 
-          {/* Route */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+          {/* Route + Recent Route Suggestions */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Route (start / finish, reloads, rejections)
             </label>
             <textarea
               rows={2}
+              enterKeyHint="next"
               disabled={isLocked}
               maxLength={FIELD_LIMITS.route}
               value={day.route}
@@ -436,6 +533,21 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               onChange={(e) => updateDay({route: e.target.value})}
               className={`${inputCls} resize-none`}
             />
+            {!isLocked && suggestedRoutes.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto sheet-scroll pb-0.5">
+                <span className="text-[10.5px] font-medium text-slate-400 shrink-0">Recent:</span>
+                {suggestedRoutes.map((route) => (
+                  <button
+                    key={route}
+                    type="button"
+                    onClick={() => updateDay({route}, 'route')}
+                    className="min-h-[30px] max-w-[200px] truncate px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-emerald-500 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {route}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Fridge Temps with Quick Presets */}
@@ -599,13 +711,34 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                POA
-              </label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  POA
+                </label>
+                {!isLocked && (
+                  <div className="flex items-center gap-1">
+                    {POA_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => updateDay({poa: preset}, 'poa')}
+                        className={`min-h-[28px] px-1.5 rounded-lg text-[10.5px] font-mono font-semibold border transition-colors cursor-pointer ${
+                          day.poa === preset
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset.replace('min', 'm')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <input
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="next"
                 disabled={isLocked}
                 maxLength={FIELD_LIMITS.timeStr}
                 value={day.poa}
@@ -643,6 +776,7 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               </label>
               <input
                 type="text"
+                enterKeyHint="next"
                 disabled={isLocked}
                 maxLength={FIELD_LIMITS.fuelAdblue}
                 value={day.fuelAdblue}
@@ -657,6 +791,7 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               </label>
               <input
                 type="text"
+                enterKeyHint="next"
                 disabled={isLocked}
                 maxLength={FIELD_LIMITS.expenses}
                 value={day.customerExpenses || day.baardaExpenses}
@@ -673,6 +808,7 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               </label>
               <input
                 type="text"
+                enterKeyHint="next"
                 disabled={isLocked}
                 maxLength={FIELD_LIMITS.customerSignature}
                 value={day.customerSignature}
@@ -687,6 +823,7 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               </label>
               <input
                 type="text"
+                enterKeyHint="done"
                 disabled={isLocked}
                 maxLength={FIELD_LIMITS.otherComments}
                 value={day.otherComments}
@@ -708,12 +845,26 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
             >
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
-                  Driver, Mileage &amp; Washes
+                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5">
+                  <span>Driver, Mileage &amp; Washes</span>
+                  {missingWeekItems.length > 0 && (
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  )}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 font-mono tabular-nums">
-                  {sheet.vehicleReg || 'No reg'}
-                  {totals.mileageDelta !== null ? ` · ${totals.mileageDelta.toLocaleString()} mi` : ''}
+                <div
+                  className={`text-xs truncate mt-0.5 ${
+                    missingWeekItems.length > 0
+                      ? 'text-amber-700 dark:text-amber-400 font-medium'
+                      : 'text-slate-500 dark:text-slate-400 font-mono tabular-nums'
+                  }`}
+                >
+                  {missingWeekItems.length > 0
+                    ? `Missing: ${missingWeekItems.join(', ')}`
+                    : `${sheet.vehicleReg}${
+                        totals.mileageDelta !== null
+                          ? ` · ${totals.mileageDelta.toLocaleString()} mi`
+                          : ''
+                      }`}
                 </div>
               </div>
               <ChevronDown
@@ -891,11 +1042,20 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
               className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
             >
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight">
-                  Driver Signature
+                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight flex items-center gap-1.5">
+                  <span>Driver Signature</span>
+                  {!hasSignature && (
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  )}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {hasSignature ? 'Signed on this week' : 'Tap to sign directly'}
+                <div
+                  className={`text-xs mt-0.5 ${
+                    hasSignature
+                      ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                      : 'text-amber-700 dark:text-amber-400 font-medium'
+                  }`}
+                >
+                  {hasSignature ? 'Signed on this week' : 'Not signed yet — tap to sign'}
                 </div>
               </div>
               <ChevronDown

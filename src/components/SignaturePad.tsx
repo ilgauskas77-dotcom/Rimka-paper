@@ -543,7 +543,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
       </div>
 
       <div
-        className={`relative w-full rounded-xl border bg-white overflow-hidden select-none shadow-inner ${
+        className={`relative w-full rounded-xl border bg-white dark:brightness-90 dark:contrast-95 dark:sepia-[0.06] overflow-hidden select-none shadow-inner ${
           fillHeight
             ? 'flex-1 min-h-[156px] sm:min-h-[176px]'
             : size === 'sm'
