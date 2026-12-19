@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Copy, FileDown, FolderOpen, Plus, Search, Sparkles, Trash2} from 'lucide-react';
+import {Copy, FileDown, FolderOpen, Plus, Search, Share2, Sparkles, Trash2} from 'lucide-react';
 import {DAY_KEYS, TimesheetStatus, WeeklyTimesheet} from '../types/timesheet';
 import {COPY} from '../utils/i18n';
 import {calculateWeeklyTotals, formatDuration, formatIsoToUKDate} from '../utils/time';
@@ -145,63 +145,90 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   s.mileageStart,
                   s.mileageEnd
                 );
+                const confirmingDelete = confirmDeleteId === s.id;
                 return (
                   <div
                     key={s.id}
-                    onClick={() => onSelect(s)}
-                    className={`px-3.5 py-3 flex items-center justify-between gap-2 cursor-pointer ${
+                    className={`px-3.5 py-3 space-y-2.5 ${
                       s.id === activeId ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-white">
-                        {formatIsoToUKDate(s.weekCommencing)}
+                    <button
+                      type="button"
+                      onClick={() => onSelect(s)}
+                      className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono tabular-nums text-sm font-semibold text-slate-900 dark:text-white">
+                          {formatIsoToUKDate(s.weekCommencing)}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {s.employeeName || '—'} · {s.vehicleReg || '—'} ·{' '}
+                          {s.status === 'submitted' ? t.statusSubmitted : t.statusDraft}
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {s.employeeName || '—'} · {s.vehicleReg || '—'} ·{' '}
-                        {s.status === 'submitted' ? t.statusSubmitted : t.statusDraft}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <div className="text-right font-mono tabular-nums pr-1">
+                      <div className="text-right font-mono tabular-nums shrink-0">
                         <div className="text-xs font-semibold text-slate-900 dark:text-white [word-spacing:-0.28em]">
                           {formatDuration(totals.totalNetMinutes, '0min')}
                         </div>
-                        <div className="text-[10px] text-emerald-700 dark:text-emerald-400 [word-spacing:-0.28em]">
+                        <div className="text-[10.5px] text-emerald-700 dark:text-emerald-400 [word-spacing:-0.28em]">
                           POA {formatDuration(totals.totalPoaMinutes, '0min')}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void import('../utils/pdfExport').then((m) => m.exportCombinedPdf(s));
-                        }}
-                        className="p-2 text-slate-500 hover:text-emerald-700 cursor-pointer"
-                        aria-label={t.exportPdf}
-                      >
-                        <FileDown className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (confirmDeleteId === s.id) {
+                    </button>
+
+                    {confirmingDelete ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
                             onDelete(s.id);
                             setConfirmDeleteId(null);
-                          } else {
-                            setConfirmDeleteId(s.id);
+                          }}
+                          className="min-h-[44px] px-3 rounded-xl bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {t.delete}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void import('../utils/pdfExport').then((m) =>
+                              m.shareTimesheetPdf(s, 'both')
+                            )
                           }
-                        }}
-                        className={`p-2 cursor-pointer ${
-                          confirmDeleteId === s.id ? 'text-red-600 font-bold' : 'text-slate-400'
-                        }`}
-                        aria-label={t.delete}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                          className="min-h-[44px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-indigo-700 dark:text-indigo-400 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Share PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDuplicate(s)}
+                          className="min-h-[44px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.duplicate}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(s.id)}
+                          className="min-h-[44px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-red-600 dark:text-red-400 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.delete}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}

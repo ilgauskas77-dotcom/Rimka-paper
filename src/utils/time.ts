@@ -685,3 +685,104 @@ export function calculateSheetProgress(sheet: WeeklyTimesheet): {
     signed,
   };
 }
+
+function formatLiveDayMonthFromDigits(digits: string): string {
+  const capped = digits.slice(0, 4);
+  if (!capped) return '';
+  if (capped.length <= 2) return capped;
+  return `${capped.slice(0, 2)}/${capped.slice(2)}`;
+}
+
+/**
+ * Enforces digits-only DD/MM entry with automatic "/" formatting and digit-first deletion.
+ */
+export function applyDayMonthInputEdit(prevValue: string, nextRaw: string): string {
+  if (!nextRaw) return '';
+
+  const prevDigits = prevValue.replace(/\D/g, '');
+  const nextDigits = nextRaw.replace(/\D/g, '');
+
+  if (nextRaw.length < prevValue.length && nextDigits === prevDigits) {
+    if (!prevDigits) return '';
+    if (nextRaw.endsWith('/')) {
+      return nextRaw.slice(0, -1);
+    }
+    return formatLiveDayMonthFromDigits(prevDigits.slice(0, -1));
+  }
+
+  if (nextDigits === prevDigits) {
+    if (/^\d{1,2}\/$/.test(nextRaw) && !prevValue.includes('/')) {
+      return nextRaw;
+    }
+    return prevValue;
+  }
+
+  return formatLiveDayMonthFromDigits(nextDigits);
+}
+
+/**
+ * Normalizes flexible DD/MM input ("612", "0612", "6/12", "06.12") into "DD/MM".
+ */
+export function normalizeDayMonthInput(raw: string): string {
+  const cleaned = raw.trim().replace(/[.\-\s]/g, '/');
+  if (!cleaned) return '';
+
+  let d: number | null = null;
+  let m: number | null = null;
+
+  if (/^\d{1,2}\/\d{1,2}$/.test(cleaned)) {
+    const [dStr, mStr] = cleaned.split('/');
+    d = Number(dStr);
+    m = Number(mStr);
+  } else {
+    const digits = cleaned.replace(/\D/g, '').slice(0, 4);
+    if (digits.length === 4) {
+      d = Number(digits.slice(0, 2));
+      m = Number(digits.slice(2, 4));
+    } else if (digits.length === 3) {
+      d = Number(digits.slice(0, 1));
+      m = Number(digits.slice(1, 3));
+    } else {
+      return cleaned;
+    }
+  }
+
+  if (d === null || m === null || Number.isNaN(d) || Number.isNaN(m)) {
+    return '';
+  }
+
+  const day = Math.min(31, Math.max(1, d));
+  const month = Math.min(12, Math.max(1, m));
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
+}
+
+/**
+ * Finds the most recent saved timesheet before the active sheet that has a Mileage End value.
+ */
+export function getPreviousWeekEndMileage(
+  timesheets: WeeklyTimesheet[],
+  activeSheet: WeeklyTimesheet
+): {mileageEnd: string; weekCommencing: string} | null {
+  const candidates = timesheets
+    .filter(
+      (s) =>
+        s.id !== activeSheet.id &&
+        s.mileageEnd.trim().length > 0 &&
+        s.weekCommencing <= activeSheet.weekCommencing
+    )
+    .sort((a, b) => b.weekCommencing.localeCompare(a.weekCommencing));
+
+  const fallback =
+    candidates.length > 0
+      ? candidates[0]
+      : timesheets
+          .filter((s) => s.id !== activeSheet.id && s.mileageEnd.trim().length > 0)
+          .sort((a, b) => b.weekCommencing.localeCompare(a.weekCommencing))[0];
+
+  if (!fallback) return null;
+  return {
+    mileageEnd: fallback.mileageEnd.trim(),
+    weekCommencing: fallback.weekCommencing,
+  };
+}
+

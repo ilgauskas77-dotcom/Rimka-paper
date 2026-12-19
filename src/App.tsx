@@ -1,12 +1,16 @@
-import {Suspense, lazy, useCallback, useEffect, useRef, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Eraser,
   FileSpreadsheet,
+  FileText,
   FolderDown,
+  LayoutGrid,
+  Maximize2,
   MessageCircle,
   Moon,
   Plus,
@@ -21,8 +25,10 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import {MobileDayCardView} from './components/MobileDayCardView';
 import {PaperFormView, PaperSheetView, ZoomMode} from './components/PaperSheetView';
 import type {PaperToolsSubTab} from './components/PaperToolsView';
+import {PreSubmitCheckModal} from './components/PreSubmitCheckModal';
 import {QuickDockTab, QuickMenuDrawer} from './components/QuickMenuDrawer';
 import {useAppAutoUpdate, useOnlineStatus, usePWAInstall} from './hooks/usePWAInstall';
 import {
@@ -51,6 +57,7 @@ import {
 import {
   DAY_KEYS,
   DAY_LABELS_ACE,
+  DayKey,
   DriverProfile,
   WeeklyTimesheet,
   createEmptyDay,
@@ -63,17 +70,20 @@ import {
   createBlankTimesheet,
   createNewTimesheetId,
   createSampleTimesheet,
+  formatDuration,
   formatIsoToUKDate,
   getCurrentTimeHHMM,
   getCurrentWeekSundayISO,
   getDayDateDDMM,
   getPreviousDayKey,
+  getPreviousWeekEndMileage,
   getTodayDDMM,
   getTodayDayKey,
   isDayWorked,
   normalizeTimeInput,
   snapToSundayISO,
 } from './utils/time';
+import {CheckTarget, PreSubmitCheckResult, runPreSubmitCheck} from './utils/validation';
 import {resetViewportView} from './utils/viewport';
 
 const PaperToolsView = lazy(() =>
@@ -212,6 +222,31 @@ export default function App() {
     return 'driver';
   });
 
+  const [viewMode, setViewMode] = useState<'paper' | 'card'>(() => {
+    try {
+      return localStorage.getItem('rs_timesheet_view_mode') === 'card' ? 'card' : 'paper';
+    } catch {
+      return 'paper';
+    }
+  });
+  const [selectedDayKey, setSelectedDayKey] = useState<DayKey>(() => getTodayDayKey());
+  const [focusRequest, setFocusRequest] = useState<{target: CheckTarget; nonce: number} | null>(
+    null
+  );
+  const [pendingShare, setPendingShare] = useState<{
+    action: 'share' | 'whatsapp';
+    scope: PaperFormView;
+    result: PreSubmitCheckResult;
+  } | null>(null);
+  const [showHoldTip, setShowHoldTip] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('rs_timesheet_hold_tip_seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const drawerDragStartYRef = useRef<number | null>(null);
+
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHowTo, setShowHowTo] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
@@ -240,6 +275,33 @@ export default function App() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pdfExportScope, setPdfExportScope] = useState<PaperFormView>('both');
   const dockRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rs_timesheet_view_mode', viewMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [viewMode]);
+
+  const dismissHoldTip = useCallback(() => {
+    setShowHoldTip(false);
+    try {
+      localStorage.setItem('rs_timesheet_hold_tip_seen', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleDrawerDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    drawerDragStartYRef.current = e.clientY;
+  };
+  const handleDrawerDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drawerDragStartYRef.current !== null && e.clientY - drawerDragStartYRef.current > 48) {
+      setDockPanel(null);
+    }
+    drawerDragStartYRef.current = null;
+  };
 
   const [profile, setProfile] = useState<DriverProfile>(() => loadLocalProfile());
   const [timesheets, setTimesheets] = useState<WeeklyTimesheet[]>(() => loadLocalTimesheets());
@@ -808,8 +870,10 @@ export default function App() {
     showToast('Cleared days, notes & mileage');
   };
 
-  const handlePdfAction = async (action: 'share' | 'whatsapp' | 'files' | 'print') => {
-    setDockPanel(null);
+  const executePdfExport = async (
+    action: 'share' | 'whatsapp' | 'files' | 'print',
+    scope: PaperFormView
+  ) => {
     resetViewportView({blur: true});
     if (action === 'print') {
       window.print();
@@ -817,16 +881,28 @@ export default function App() {
     }
     const m = await import('./utils/pdfExport');
     if (action === 'share') {
-      const res = await m.shareTimesheetPdf(activeSheet, pdfExportScope);
+      const res = await m.shareTimesheetPdf(activeSheet, scope);
       if (res === 'downloaded') showToast('PDF saved');
     } else if (action === 'whatsapp') {
-      m.sendTimesheetWhatsApp(activeSheet, pdfExportScope);
+      m.sendTimesheetWhatsApp(activeSheet, scope);
     } else if (action === 'files') {
-      if (pdfExportScope === 'ace') m.exportAcePdf(activeSheet);
-      else if (pdfExportScope === 'baarda') m.exportBaardaPdf(activeSheet);
+      if (scope === 'ace') m.exportAcePdf(activeSheet);
+      else if (scope === 'baarda') m.exportBaardaPdf(activeSheet);
       else m.exportCombinedPdf(activeSheet);
       showToast('PDF downloaded to Files');
     }
+  };
+
+  const handlePdfAction = async (action: 'share' | 'whatsapp' | 'files' | 'print') => {
+    setDockPanel(null);
+    if (action === 'share' || action === 'whatsapp') {
+      const result = runPreSubmitCheck(activeSheet);
+      if (!result.allReady) {
+        setPendingShare({action, scope: pdfExportScope, result});
+        return;
+      }
+    }
+    await executePdfExport(action, pdfExportScope);
   };
 
   // 1-second long-press handlers for Quick Context Menus
@@ -861,6 +937,7 @@ export default function App() {
           }
         }
         setDockPanel(null);
+        dismissHoldTip();
         if (tab === 'zoom') {
           setQuickPanel(null);
           setZoomMode('actual');
@@ -1100,10 +1177,12 @@ export default function App() {
 
   const handleQuickPdfShare = async (scope: PaperFormView) => {
     setQuickPanel(null);
-    resetViewportView({blur: true});
-    const m = await import('./utils/pdfExport');
-    const res = await m.shareTimesheetPdf(activeSheet, scope);
-    if (res === 'downloaded') showToast('PDF saved');
+    const result = runPreSubmitCheck(activeSheet);
+    if (!result.allReady) {
+      setPendingShare({action: 'share', scope, result});
+      return;
+    }
+    await executePdfExport('share', scope);
   };
 
   const handleQuickPdfDownloadBoth = async () => {
@@ -1113,6 +1192,38 @@ export default function App() {
     m.exportCombinedPdf(activeSheet);
     showToast('PDF downloaded to Files');
   };
+
+  const handleJumpToCheckTarget = (target: CheckTarget) => {
+    setPendingShare(null);
+    setViewMode('card');
+    setFocusRequest({target, nonce: Date.now()});
+  };
+
+  const weeklyTotals = useMemo(
+    () =>
+      calculateWeeklyTotals(
+        activeSheet.days,
+        activeSheet.includeBreaksInTotalPoa,
+        activeSheet.mileageStart,
+        activeSheet.mileageEnd
+      ),
+    [
+      activeSheet.days,
+      activeSheet.includeBreaksInTotalPoa,
+      activeSheet.mileageStart,
+      activeSheet.mileageEnd,
+    ]
+  );
+
+  const previousMileageEnd = useMemo(
+    () => getPreviousWeekEndMileage(timesheets, activeSheet),
+    [timesheets, activeSheet]
+  );
+
+  const todayEntry = activeSheet.days[todayKey];
+  const quickClockAction: 'startTime' | 'finishTime' = !todayEntry?.startTime.trim()
+    ? 'startTime'
+    : 'finishTime';
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
@@ -1182,26 +1293,117 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content Stage — Paper Sheet Always Visible */}
-      <main className="flex-1 min-h-0 overflow-hidden pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-2 sm:py-3 sm:px-4 max-w-[1600px] w-full mx-auto">
-        <PaperSheetView
-          sheet={activeSheet}
-          profile={profile}
-          formView={formView}
-          zoomMode={zoomMode}
-          pinchZoom={pinchZoom}
-          onZoomModeChange={setZoomMode}
-          onPinchZoomChange={setPinchZoom}
-          onFitScaleChange={setFitScale}
-          onZoomStep={handleZoomStep}
-          onChange={handleSheetChange}
-          onDuplicate={() => handleDuplicate(activeSheet)}
-          onSaveDefaultSignature={handleSaveDefaultSignature}
-          isFullscreen={isFullscreen}
-          onFullscreenChange={setIsFullscreen}
-          canUndo={undoStack.length > 0}
-          onUndo={handleUndo}
-        />
+      {/* Main Content Stage — Compact Live Summary + Paper / Day Card View */}
+      <main className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-2 sm:py-2.5 sm:px-4 max-w-[1600px] w-full mx-auto">
+        {!isFullscreen && (
+          <div className="no-print shrink-0 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 min-w-0 font-mono tabular-nums text-[11px] sm:text-xs text-slate-700 dark:text-slate-200">
+              <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                {weeklyTotals.workedDays}d
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="font-semibold whitespace-nowrap [word-spacing:-0.25em]">
+                {formatDuration(weeklyTotals.totalNetMinutes, '0min')}
+              </span>
+              {weeklyTotals.mileageDelta !== null && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-700 hidden xs:inline">·</span>
+                  <span className="hidden xs:inline text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">
+                    {weeklyTotals.mileageDelta.toLocaleString()} mi
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={activeSheet.status === 'submitted'}
+                onClick={() => handleQuickClockToday(quickClockAction)}
+                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{quickClockAction === 'startTime' ? 'Start Now' : 'Finish Now'}</span>
+              </button>
+
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('card')}
+                  aria-pressed={viewMode === 'card'}
+                  className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                    viewMode === 'card'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>Day Card</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('paper')}
+                  aria-pressed={viewMode === 'paper'}
+                  className={`min-h-[30px] px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+                    viewMode === 'paper'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Paper</span>
+                </button>
+              </div>
+
+              {viewMode === 'paper' && (
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen(true)}
+                  aria-label="Full screen paper view"
+                  title="Full Screen"
+                  className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-hidden">
+          {viewMode === 'card' && !isFullscreen ? (
+            <MobileDayCardView
+              sheet={activeSheet}
+              profile={profile}
+              selectedDay={selectedDayKey}
+              onSelectDay={setSelectedDayKey}
+              previousMileageEnd={previousMileageEnd}
+              focusRequest={focusRequest}
+              onChange={handleSheetChange}
+              onDuplicate={() => handleDuplicate(activeSheet)}
+            />
+          ) : (
+            <PaperSheetView
+              sheet={activeSheet}
+              profile={profile}
+              formView={formView}
+              zoomMode={zoomMode}
+              pinchZoom={pinchZoom}
+              onZoomModeChange={setZoomMode}
+              onPinchZoomChange={setPinchZoom}
+              onFitScaleChange={setFitScale}
+              onZoomStep={handleZoomStep}
+              onChange={handleSheetChange}
+              onDuplicate={() => handleDuplicate(activeSheet)}
+              onSaveDefaultSignature={handleSaveDefaultSignature}
+              isFullscreen={isFullscreen}
+              onFullscreenChange={setIsFullscreen}
+              previousMileageEnd={previousMileageEnd}
+              canUndo={undoStack.length > 0}
+              onUndo={handleUndo}
+            />
+          )}
+        </div>
       </main>
 
       {/* One-Handed Bottom Dock + Upward Action Panels */}
@@ -1211,19 +1413,32 @@ export default function App() {
       >
         {/* Upward Action Drawers */}
         {dockPanel === 'week' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Week &amp; Paper Form
-              </span>
-              <button
-                type="button"
-                onClick={() => setDockPanel(null)}
-                aria-label="Close"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <div className="sheet-panel-enter absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
+            <div
+              onPointerDown={handleDrawerDragStart}
+              onPointerUp={handleDrawerDragEnd}
+              onPointerCancel={() => {
+                drawerDragStartYRef.current = null;
+              }}
+              className="touch-none -mx-1 px-1 pb-0.5 cursor-grab active:cursor-grabbing"
+            >
+              <div
+                aria-hidden="true"
+                className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Week &amp; Paper Form
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDockPanel(null)}
+                  aria-label="Close"
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70">
               <button
@@ -1293,27 +1508,31 @@ export default function App() {
         )}
 
         {dockPanel === 'tools' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-2xl max-h-[min(78dvh,calc(100dvh-8.75rem))] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 shadow-2xl flex flex-col overflow-hidden">
-            <div className="shrink-0 px-3.5 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                  Tools &amp; Settings
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDockPanel(null)}
-                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                >
-                  Close
-                </button>
+          <div className="sheet-panel-enter absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-2xl max-h-[min(78dvh,calc(100dvh-8.75rem))] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 shadow-2xl flex flex-col overflow-hidden">
+            <div
+              onPointerDown={handleDrawerDragStart}
+              onPointerUp={handleDrawerDragEnd}
+              onPointerCancel={() => {
+                drawerDragStartYRef.current = null;
+              }}
+              className="touch-none shrink-0 px-3.5 pt-2 pb-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 cursor-grab active:cursor-grabbing"
+            >
+              <div
+                aria-hidden="true"
+                className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-1.5"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    Tools &amp; Settings
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setDockPanel(null)}
                   aria-label="Close Tools"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1349,19 +1568,32 @@ export default function App() {
         )}
 
         {dockPanel === 'undo' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3.5 space-y-3">
-            <div className="flex items-center justify-between px-0.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Undo &amp; Clear
-              </span>
-              <button
-                type="button"
-                onClick={() => setDockPanel(null)}
-                aria-label="Close"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <div className="sheet-panel-enter absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3.5 space-y-3">
+            <div
+              onPointerDown={handleDrawerDragStart}
+              onPointerUp={handleDrawerDragEnd}
+              onPointerCancel={() => {
+                drawerDragStartYRef.current = null;
+              }}
+              className="touch-none -mx-1 px-1 pb-0.5 cursor-grab active:cursor-grabbing"
+            >
+              <div
+                aria-hidden="true"
+                className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Undo &amp; Clear
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDockPanel(null)}
+                  aria-label="Close"
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <button
@@ -1430,19 +1662,32 @@ export default function App() {
         )}
 
         {dockPanel === 'pdf' && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                PDF &amp; Share
-              </span>
-              <button
-                type="button"
-                onClick={() => setDockPanel(null)}
-                aria-label="Close"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <div className="sheet-panel-enter absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5">
+            <div
+              onPointerDown={handleDrawerDragStart}
+              onPointerUp={handleDrawerDragEnd}
+              onPointerCancel={() => {
+                drawerDragStartYRef.current = null;
+              }}
+              className="touch-none -mx-1 px-1 pb-0.5 cursor-grab active:cursor-grabbing"
+            >
+              <div
+                aria-hidden="true"
+                className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  PDF &amp; Share
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDockPanel(null)}
+                  aria-label="Close"
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
@@ -1572,6 +1817,16 @@ export default function App() {
               void handlePdfAction('print');
             }}
           />
+        )}
+
+        {showHoldTip && dockPanel === null && quickPanel === null && (
+          <button
+            type="button"
+            onClick={dismissHoldTip}
+            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-3 py-1 rounded-lg bg-slate-900/90 dark:bg-slate-800/95 text-white text-[10.5px] font-medium shadow-md whitespace-nowrap cursor-pointer"
+          >
+            Hold any dock button 1s for Quick Menu · Tap to hide
+          </button>
         )}
 
         {/* 5-Button One-Handed Bottom Dock (Tap = Drawer · Hold 1s = Quick Menu) */}
@@ -1900,6 +2155,20 @@ export default function App() {
             onClose={() => setShowHowTo(false)}
           />
         </Suspense>
+      )}
+
+      {pendingShare && (
+        <PreSubmitCheckModal
+          result={pendingShare.result}
+          actionLabel={pendingShare.action === 'whatsapp' ? 'WhatsApp' : 'Share PDF'}
+          onJumpToFix={handleJumpToCheckTarget}
+          onShareAnyway={() => {
+            const {action, scope} = pendingShare;
+            setPendingShare(null);
+            void executePdfExport(action, scope);
+          }}
+          onClose={() => setPendingShare(null)}
+        />
       )}
 
       {showAccount && (

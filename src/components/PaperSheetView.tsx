@@ -27,6 +27,7 @@ import {
 import {
   addDaysToISO,
   applyDayDefaultsOnEdit,
+  applyDayMonthInputEdit,
   applyDurationInputEdit,
   applyTimeInputEdit,
   calculateDutyMinutes,
@@ -36,6 +37,7 @@ import {
   formatIsoToUKDate,
   getDayDateDDMM,
   getTodayDDMM,
+  normalizeDayMonthInput,
   normalizeDurationInput,
   normalizeTimeInput,
   snapToSundayISO,
@@ -84,6 +86,7 @@ interface PaperSheetViewProps {
   onSaveDefaultSignature: (dataUrl: string) => void;
   isFullscreen: boolean;
   onFullscreenChange: (next: boolean) => void;
+  previousMileageEnd?: {mileageEnd: string; weekCommencing: string} | null;
   canUndo?: boolean;
   onUndo?: () => void;
 }
@@ -103,6 +106,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
   onSaveDefaultSignature,
   isFullscreen,
   onFullscreenChange,
+  previousMileageEnd = null,
   canUndo = false,
   onUndo,
 }) => {
@@ -871,7 +875,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                 Night Out
               </th>
               <th className="border border-black px-1 py-1 text-left font-normal overflow-hidden">
-                Customer<br />Expences
+                Customer<br />Expenses
               </th>
               <th className="border border-black px-1 py-1 text-center font-normal overflow-hidden">
                 Customer name
@@ -883,7 +887,7 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                 Other Comments
               </th>
               <th className="border border-black px-1 py-1 text-center font-normal overflow-hidden">
-                POA and additional breaks<br />Must Be Recroded
+                POA and additional breaks<br />Must Be Recorded
               </th>
             </tr>
           </thead>
@@ -1271,8 +1275,17 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                 value={sheet.mileageStart}
                 placeholder="Start"
                 onChange={(e) => updateField('mileageStart', e.target.value)}
-                className={`${underlineInputCls} w-32 px-2 pb-0.5 font-mono tabular-nums`}
+                className={`${underlineInputCls} w-28 px-2 pb-0.5 font-mono tabular-nums`}
               />
+              {!isLocked && previousMileageEnd && !sheet.mileageStart.trim() && (
+                <button
+                  type="button"
+                  onClick={() => updateField('mileageStart', previousMileageEnd.mileageEnd, true)}
+                  className="no-print text-[10px] font-sans font-semibold text-emerald-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer pb-0.5"
+                >
+                  Use prev ({previousMileageEnd.mileageEnd})
+                </button>
+              )}
             </label>
             <label className="flex items-end gap-2">
               <span className="font-bold whitespace-nowrap">Mileage End:</span>
@@ -1285,8 +1298,13 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                 value={sheet.mileageEnd}
                 placeholder="End"
                 onChange={(e) => updateField('mileageEnd', e.target.value)}
-                className={`${underlineInputCls} w-32 px-2 pb-0.5 font-mono tabular-nums`}
+                className={`${underlineInputCls} w-28 px-2 pb-0.5 font-mono tabular-nums`}
               />
+              {totals.mileageDelta !== null && (
+                <span className="no-print text-[11px] font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap pb-0.5">
+                  ({totals.mileageDelta.toLocaleString()} mi)
+                </span>
+              )}
             </label>
           </div>
         </div>
@@ -1389,13 +1407,20 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                     <td className="border border-black h-[50px] p-0 align-middle overflow-hidden">
                       <input
                         type="text"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.dayDate}
                         value={d.date}
                         placeholder="DD/MM"
                         aria-label={`${DAY_LABELS_BAARDA[key]} Date`}
-                        onChange={(e) => updateDay(key, {date: e.target.value})}
+                        onChange={(e) =>
+                          updateDay(key, {date: applyDayMonthInputEdit(d.date, e.target.value)})
+                        }
+                        onBlur={() => {
+                          const norm = normalizeDayMonthInput(d.date);
+                          if (norm !== d.date) updateDay(key, {date: norm});
+                        }}
                         className={`${numericCellInputCls} h-[48px] px-0.5 text-center text-[12px]`}
                       />
                     </td>
@@ -1702,12 +1727,22 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       <span className="text-[11px] shrink-0">Date:</span>
                       <input
                         type="text"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.washDate}
                         value={sheet.truckWashDate}
                         placeholder="DD/MM"
-                        onChange={(e) => updateField('truckWashDate', e.target.value)}
+                        onChange={(e) =>
+                          updateField(
+                            'truckWashDate',
+                            applyDayMonthInputEdit(sheet.truckWashDate, e.target.value)
+                          )
+                        }
+                        onBlur={() => {
+                          const norm = normalizeDayMonthInput(sheet.truckWashDate);
+                          if (norm !== sheet.truckWashDate) updateField('truckWashDate', norm);
+                        }}
                         className="paper-input w-full min-w-0 bg-transparent text-[#1e3a5f] font-mono lining-nums tabular-nums text-[12px] focus:outline-none focus:bg-sky-50/80 px-1"
                       />
                       {!isLocked && !sheet.truckWashDate && (
@@ -1731,12 +1766,22 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       <span className="text-[11px] shrink-0">Date:</span>
                       <input
                         type="text"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.washDate}
                         value={sheet.trailerWashDate}
                         placeholder="DD/MM"
-                        onChange={(e) => updateField('trailerWashDate', e.target.value)}
+                        onChange={(e) =>
+                          updateField(
+                            'trailerWashDate',
+                            applyDayMonthInputEdit(sheet.trailerWashDate, e.target.value)
+                          )
+                        }
+                        onBlur={() => {
+                          const norm = normalizeDayMonthInput(sheet.trailerWashDate);
+                          if (norm !== sheet.trailerWashDate) updateField('trailerWashDate', norm);
+                        }}
                         className="paper-input w-full min-w-0 bg-transparent text-[#1e3a5f] font-mono lining-nums tabular-nums text-[12px] focus:outline-none focus:bg-sky-50/80 px-1"
                       />
                       {!isLocked && !sheet.trailerWashDate && (
@@ -1760,12 +1805,24 @@ export const PaperSheetView: React.FC<PaperSheetViewProps> = ({
                       <span className="text-[11px] shrink-0">Date:</span>
                       <input
                         type="text"
+                        inputMode="numeric"
                         enterKeyHint="next"
                         disabled={isLocked}
                         maxLength={FIELD_LIMITS.washDate}
                         value={sheet.trailerWashInternalDate}
                         placeholder="DD/MM"
-                        onChange={(e) => updateField('trailerWashInternalDate', e.target.value)}
+                        onChange={(e) =>
+                          updateField(
+                            'trailerWashInternalDate',
+                            applyDayMonthInputEdit(sheet.trailerWashInternalDate, e.target.value)
+                          )
+                        }
+                        onBlur={() => {
+                          const norm = normalizeDayMonthInput(sheet.trailerWashInternalDate);
+                          if (norm !== sheet.trailerWashInternalDate) {
+                            updateField('trailerWashInternalDate', norm);
+                          }
+                        }}
                         className="paper-input w-full min-w-0 bg-transparent text-[#1e3a5f] font-mono lining-nums tabular-nums text-[12px] focus:outline-none focus:bg-sky-50/80 px-1"
                       />
                       {!isLocked && !sheet.trailerWashInternalDate && (

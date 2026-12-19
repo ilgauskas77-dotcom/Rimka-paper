@@ -79,9 +79,20 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              1. Filling Out the Paper Forms Directly
+              1. Day Card &amp; Paper Modes
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
+              <li>
+                Use the switch above the sheet to choose <UiKey>Day Card</UiKey> (large,
+                phone-friendly inputs for one day at a time, fridge presets{' '}
+                <UiKey>-18°</UiKey>/<UiKey>+1°</UiKey>/<UiKey>+4°</UiKey>, and inline signature) or{' '}
+                <UiKey>Paper</UiKey> (the exact printable A4 sheets).
+              </li>
+              <li>
+                The live summary bar shows worked days, net hours, weekly miles, and a one-tap{' '}
+                <UiKey>Start Now</UiKey> / <UiKey>Finish Now</UiKey> button. In{' '}
+                <UiKey>Paper</UiKey> mode, tap the expand icon for <UiKey>Full Screen</UiKey>.
+              </li>
               <li>
                 Tap <UiKey>Week</UiKey> at the bottom to switch between <UiKey>Ace</UiKey>,{' '}
                 <UiKey>Baarda</UiKey>, or <UiKey>Both</UiKey>, step between weeks, or start a blank
@@ -92,20 +103,13 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
                 automatically between both forms.
               </li>
               <li>
-                In <strong>Start / Finish</strong> and <strong>Break / POA</strong> cells, type digits
-                only — symbols (<UiKey>:</UiKey>, <UiKey>h</UiKey>, <UiKey>min</UiKey>) are added and
-                removed automatically (for example: <UiKey>0530</UiKey> → <UiKey>5:30</UiKey>,{' '}
-                <UiKey>45</UiKey> → <UiKey>45min</UiKey>, <UiKey>115</UiKey> → <UiKey>1h 15min</UiKey>
-                ). Press <UiKey>Enter</UiKey> / <UiKey>Next</UiKey> to move to the next cell, or use
-                your keyboard microphone to dictate text notes.
+                In <strong>Start / Finish</strong>, <strong>Break / POA</strong>, and{' '}
+                <strong>DD/MM Date</strong> fields, type digits only — symbols (<UiKey>:</UiKey>,{' '}
+                <UiKey>h</UiKey>, <UiKey>min</UiKey>, <UiKey>/</UiKey>) are added automatically.
               </li>
               <li>
-                After filling a daily cell, drag the green <UiKey>↓</UiKey> dot in its bottom-right
-                corner straight <strong>down</strong> to copy that entry into the days below.
-              </li>
-              <li>
-                All weekly totals (<UiKey>Total Hours</UiKey>, <UiKey>Total time on duty</UiKey>,
-                and <UiKey>TOTAL POA</UiKey>) calculate automatically.
+                In <UiKey>Paper</UiKey> mode, drag the green <UiKey>↓</UiKey> dot in a cell&apos;s
+                bottom-right corner straight <strong>down</strong> to copy it into days below.
               </li>
             </ul>
           </div>
@@ -158,13 +162,16 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
 
           <div className="space-y-2">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-              4. PDF Export, WhatsApp &amp; Print
+              4. Pre-Submit Check, PDF Export &amp; Print
             </h3>
             <p>
               Tap <UiKey>PDF</UiKey> at the bottom, pick <UiKey>Ace PDF</UiKey>,{' '}
               <UiKey>Baarda PDF</UiKey>, or <UiKey>Both PDF</UiKey>, then choose{' '}
-              <UiKey>Share PDF</UiKey> (iPhone/Android share sheet for Mail, Gmail, etc.),{' '}
-              <UiKey>WhatsApp</UiKey>, <UiKey>Save to Files</UiKey>, or <UiKey>Print PDF</UiKey>.
+              <UiKey>Share PDF</UiKey>, <UiKey>WhatsApp</UiKey>, <UiKey>Save to Files</UiKey>, or{' '}
+              <UiKey>Print PDF</UiKey>. Before sharing, a quick Pre-Submit Check flags any missing
+              name, reg, signature, mileage, or incomplete shift — tap <UiKey>Fix</UiKey> to jump
+              right there, or <UiKey>Share anyway</UiKey>. Swipe down on any bottom drawer header to
+              dismiss it.
             </p>
           </div>
         </div>

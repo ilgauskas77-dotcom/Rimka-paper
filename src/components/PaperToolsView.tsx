@@ -9,7 +9,6 @@ import {
   Download,
   FolderOpen,
   Plus,
-  Save,
   User,
 } from 'lucide-react';
 import {DriverProfile, FIELD_LIMITS, WeeklyTimesheet} from '../types/timesheet';
@@ -60,6 +59,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
   const [archiveOpen, setArchiveOpen] = useState<boolean>(initialTab === 'archive');
   const [draft, setDraft] = useState<DriverProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
+  const autoSaveTimerRef = React.useRef<number | null>(null);
 
   useEffect(() => {
     if (initialTab === 'archive') {
@@ -75,16 +75,22 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
     resetViewportView({force: true});
   }, [openCard, archiveOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, []);
+
   const updateDraft = (next: DriverProfile) => {
     setDraft(next);
     onSaveProfile(next);
-  };
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSaveProfile(draft);
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+    autoSaveTimerRef.current = window.setTimeout(() => setSavedNotice(false), 1800);
   };
 
   const inputCls =
@@ -165,7 +171,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
 
           {openCard === 'driver' && (
             <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
-              <form onSubmit={handleSave} className="space-y-3">
+              <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
@@ -250,15 +256,12 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
                 />
 
                 <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold rounded-xl bg-slate-900 dark:bg-emerald-700 text-white hover:opacity-90 cursor-pointer"
-                  >
-                    {savedNotice ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>{savedNotice ? t.profileSaved : t.saveProfile}</span>
-                  </button>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{savedNotice ? 'Saved' : 'Changes save automatically'}</span>
+                  </span>
                 </div>
-              </form>
+              </div>
             </div>
           )}
         </section>
@@ -293,10 +296,7 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
           </button>
 
           {openCard === 'agency' && (
-            <form
-              onSubmit={handleSave}
-              className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3"
-            >
+            <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
@@ -363,15 +363,12 @@ export const PaperToolsView: React.FC<PaperToolsViewProps> = ({
               </div>
 
               <div className="flex justify-end pt-1">
-                <button
-                  type="submit"
-                  className="h-9 inline-flex items-center gap-1.5 px-4 text-xs font-semibold rounded-xl bg-slate-900 dark:bg-emerald-700 text-white hover:opacity-90 cursor-pointer"
-                >
-                  {savedNotice ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-                  <span>{savedNotice ? t.profileSaved : t.saveProfile}</span>
-                </button>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{savedNotice ? 'Saved' : 'Changes save automatically'}</span>
+                </span>
               </div>
-            </form>
+            </div>
           )}
         </section>
 

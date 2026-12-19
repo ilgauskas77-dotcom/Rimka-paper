@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useRef} from 'react';
 import {
   BookOpen,
   Calendar,
@@ -121,13 +121,36 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
   const actionBtnCls =
     'min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer';
 
+  const dragStartYRef = useRef<number | null>(null);
+  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartYRef.current = e.clientY;
+  };
+  const handleDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current !== null && e.clientY - dragStartYRef.current > 48) {
+      onClose();
+    }
+    dragStartYRef.current = null;
+  };
+
   return (
     <div
       role="region"
       aria-label={TITLES[tab]}
-      className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-emerald-500/40 dark:border-emerald-500/40 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5"
+      className="sheet-panel-enter absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[calc(100%-1rem)] max-w-md rounded-2xl border border-emerald-500/40 dark:border-emerald-500/40 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5"
     >
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div
+        onPointerDown={handleDragStart}
+        onPointerUp={handleDragEnd}
+        onPointerCancel={() => {
+          dragStartYRef.current = null;
+        }}
+        className="touch-none -mx-1 px-1 pb-0.5 cursor-grab active:cursor-grabbing"
+      >
+        <div
+          aria-hidden="true"
+          className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2"
+        />
+        <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
             {TITLES[tab]}
@@ -148,6 +171,7 @@ export const QuickMenuDrawer: React.FC<QuickMenuDrawerProps> = ({
         >
           <X className="w-4 h-4" />
         </button>
+      </div>
       </div>
 
       {tab === 'week' && (
