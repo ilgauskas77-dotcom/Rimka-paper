@@ -85,8 +85,16 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               <li>
                 Use the switch above the sheet to choose <UiKey>Day Card</UiKey> (large,
                 phone-friendly inputs for one day at a time, swipe left/right between days, quick{' '}
-                <UiKey>Break</UiKey>/<UiKey>POA</UiKey>/fridge presets, recent routes, and inline
-                signature) or <UiKey>Paper</UiKey> (the exact printable A4 sheets).
+                <UiKey>-15m</UiKey>/<UiKey>+15m</UiKey> time nudges,{' '}
+                <UiKey>Break</UiKey>/<UiKey>POA</UiKey>/fridge presets, recent routes, HGV break
+                reminders, and inline signature) or <UiKey>Paper</UiKey> (the exact printable A4
+                sheets).
+              </li>
+              <li>
+                Use the <UiKey>&lt;</UiKey> <UiKey>&gt;</UiKey> arrows next to the date in the top
+                bar to step between weeks instantly. On phones, press and hold the installed app icon
+                for quick shortcuts (<UiKey>Clock In Now</UiKey>, <UiKey>Day Card</UiKey>,{' '}
+                <UiKey>Export PDF</UiKey>).
               </li>
               <li>
                 The live summary bar shows worked days, net hours, weekly miles, and a smart{' '}
@@ -105,7 +113,8 @@ export const PaperHowToModal: React.FC<PaperHowToModalProps> = ({
               <li>
                 In <strong>Start / Finish</strong>, <strong>Break / POA</strong>, and{' '}
                 <strong>DD/MM Date</strong> fields, type digits only — symbols (<UiKey>:</UiKey>,{' '}
-                <UiKey>h</UiKey>, <UiKey>min</UiKey>, <UiKey>/</UiKey>) are added automatically.
+                <UiKey>h</UiKey>, <UiKey>min</UiKey>, <UiKey>/</UiKey>) are added automatically. In{' '}
+                <UiKey>Day Card</UiKey>, typing 4 digits jumps to the next time field automatically.
               </li>
               <li>
                 In <UiKey>Paper</UiKey> mode, drag the green <UiKey>↓</UiKey> dot in a cell&apos;s

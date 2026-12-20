@@ -26,9 +26,8 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import {MobileDayCardView} from './components/MobileDayCardView';
-import {PaperFormView, PaperSheetView, ZoomMode} from './components/PaperSheetView';
+import type {PaperFormView, ZoomMode} from './components/PaperSheetView';
 import type {PaperToolsSubTab} from './components/PaperToolsView';
-import {PreSubmitCheckModal} from './components/PreSubmitCheckModal';
 import {QuickDockTab, QuickMenuDrawer} from './components/QuickMenuDrawer';
 import {useAppAutoUpdate, useOnlineStatus, usePWAInstall} from './hooks/usePWAInstall';
 import {
@@ -47,12 +46,14 @@ import {
   registerCloudAccount,
   resetCloudPassword,
 } from './lib/cloudflareDb';
+import {idbReadProfile, idbReadTimesheets} from './lib/idbStore';
 import {
   LOCAL_OWNER_ID,
   loadLocalProfile,
   loadLocalTimesheets,
   persistLocalTimesheets,
   saveLocalProfile,
+  saveTimesheetsSnapshot,
 } from './lib/localStore';
 import {
   DAY_KEYS,
@@ -62,6 +63,7 @@ import {
   WeeklyTimesheet,
   createEmptyDay,
 } from './types/timesheet';
+import {tapHaptic} from './utils/haptics';
 import {COPY} from './utils/i18n';
 import {
   addDaysToISO,
@@ -86,6 +88,12 @@ import {
 import {CheckTarget, PreSubmitCheckResult, runPreSubmitCheck} from './utils/validation';
 import {resetViewportView} from './utils/viewport';
 
+const PaperSheetView = lazy(() =>
+  import('./components/PaperSheetView').then((m) => ({default: m.PaperSheetView}))
+);
+const PreSubmitCheckModal = lazy(() =>
+  import('./components/PreSubmitCheckModal').then((m) => ({default: m.PreSubmitCheckModal}))
+);
 const PaperToolsView = lazy(() =>
   import('./components/PaperToolsView').then((m) => ({default: m.PaperToolsView}))
 );
@@ -408,15 +416,127 @@ export default function App() {
     };
   }, []);
 
-  const persistSheet = useCallback((next: WeeklyTimesheet) => {
-    setActiveSheet(next);
-    setTimesheets((prev) => {
-      const idx = prev.findIndex((item) => item.id === next.id);
-      const updated =
-        idx >= 0 ? prev.map((item) => (item.id === next.id ? next : item)) : [next, ...prev];
-      return persistLocalTimesheets(updated);
-    });
+  const pendingSheetsRef = useRef<WeeklyTimesheet[] | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const hasEditedRef = useRef(false);
+  const quotaWarnedRef = useRef(false);
+  const shortcutHandledRef = useRef(false);
+  const timesheetsRef = useRef(timesheets);
+  timesheetsRef.current = timesheets;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSheetsRef.current;
+    if (!pending) return;
+    pendingSheetsRef.current = null;
+    const ok = saveTimesheetsSnapshot(pending);
+    if (!ok && !quotaWarnedRef.current) {
+      quotaWarnedRef.current = true;
+      setToastMsg('Local storage full — safely saved in extended archive');
+      setToastCanUndo(false);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastMsg(null);
+      }, 4200);
+    }
   }, []);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPendingSave();
+    };
+    window.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushPendingSave);
+    window.addEventListener('beforeunload', flushPendingSave);
+    return () => {
+      window.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushPendingSave);
+      window.removeEventListener('beforeunload', flushPendingSave);
+      flushPendingSave();
+    };
+  }, [flushPendingSave]);
+
+  // Recover from IndexedDB mirror on boot if localStorage was empty or evicted
+  useEffect(() => {
+    let cancelled = false;
+    const needsSheets = timesheetsRef.current.length === 0;
+    const needsProfile =
+      !profileRef.current.employeeName.trim() && !profileRef.current.signatureDataUrl;
+    if (!needsSheets && !needsProfile) return;
+
+    void (async () => {
+      if (needsProfile) {
+        const idbProf = await idbReadProfile();
+        if (!cancelled && idbProf && !hasEditedRef.current) {
+          setProfile(idbProf);
+          saveLocalProfile(idbProf);
+        }
+      }
+      if (needsSheets) {
+        const idbSheets = await idbReadTimesheets();
+        if (!cancelled && idbSheets && idbSheets.length > 0 && !hasEditedRef.current) {
+          const sorted = [...idbSheets].sort((a, b) =>
+            b.weekCommencing.localeCompare(a.weekCommencing)
+          );
+          setTimesheets(sorted);
+          setActiveSheet(applyProfileDefaultsToDraft(sorted[0], null, profileRef.current));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistSheet = useCallback(
+    (next: WeeklyTimesheet, immediate = false) => {
+      hasEditedRef.current = true;
+      setActiveSheet(next);
+      setTimesheets((prev) => {
+        const idx = prev.findIndex((item) => item.id === next.id);
+        const normalized: WeeklyTimesheet = {
+          ...next,
+          ownerId: LOCAL_OWNER_ID,
+        };
+        const updated =
+          idx >= 0
+            ? prev.map((item) => (item.id === next.id ? normalized : item))
+            : [normalized, ...prev];
+        const needsSort =
+          idx < 0 || prev[idx].weekCommencing !== normalized.weekCommencing;
+        const ordered = needsSort
+          ? [...updated].sort((a, b) => b.weekCommencing.localeCompare(a.weekCommencing))
+          : updated;
+        pendingSheetsRef.current = ordered;
+        if (immediate) {
+          if (saveTimerRef.current !== null) {
+            window.clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+          }
+          const ok = saveTimesheetsSnapshot(ordered);
+          pendingSheetsRef.current = null;
+          if (!ok && !quotaWarnedRef.current) {
+            quotaWarnedRef.current = true;
+          }
+        } else {
+          if (saveTimerRef.current !== null) {
+            window.clearTimeout(saveTimerRef.current);
+          }
+          saveTimerRef.current = window.setTimeout(() => {
+            saveTimerRef.current = null;
+            flushPendingSave();
+          }, 250);
+        }
+        return ordered;
+      });
+    },
+    [flushPendingSave]
+  );
 
   const handleSheetChange = useCallback(
     (next: WeeklyTimesheet, fieldKey = 'edit') => {
@@ -432,7 +552,10 @@ export default function App() {
         now - last.at < 850;
 
       if (!sameFieldBurst) {
-        const snapshot = structuredClone(current);
+        const snapshot: WeeklyTimesheet = {
+          ...current,
+          days: {...current.days},
+        };
         setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_STEPS - 1)), snapshot]);
       }
 
@@ -441,7 +564,7 @@ export default function App() {
         fieldKey,
         at: isDiscrete ? 0 : now,
       };
-      persistSheet(next);
+      persistSheet(next, isDiscrete);
     },
     [persistSheet]
   );
@@ -758,6 +881,7 @@ export default function App() {
   };
 
   const handleDelete = (id: string) => {
+    flushPendingSave();
     setTimesheets((prev) => {
       const remaining = persistLocalTimesheets(prev.filter((item) => item.id !== id));
       if (activeSheet.id === id) {
@@ -880,6 +1004,7 @@ export default function App() {
     action: 'share' | 'whatsapp' | 'files' | 'print',
     scope: PaperFormView
   ) => {
+    flushPendingSave();
     resetViewportView({blur: true});
     if (action === 'print') {
       window.print();
@@ -900,6 +1025,7 @@ export default function App() {
   };
 
   const handlePdfAction = async (action: 'share' | 'whatsapp' | 'files' | 'print') => {
+    flushPendingSave();
     setDockPanel(null);
     if (action === 'share' || action === 'whatsapp') {
       const result = runPreSubmitCheck(activeSheet);
@@ -1002,31 +1128,68 @@ export default function App() {
   const todayKey = getTodayDayKey();
   const prevDayKey = getPreviousDayKey(todayKey);
 
-  const handleQuickClockToday = (field: 'startTime' | 'finishTime') => {
-    if (activeSheet.status === 'submitted') {
-      setQuickPanel(null);
-      showToast('This week is locked. Duplicate it to edit.');
-      return;
-    }
-    const rawNow = getCurrentTimeHHMM();
-    const now = normalizeTimeInput(rawNow) || rawNow;
-    const curDay = activeSheet.days[todayKey];
-    const patch = applyDayDefaultsOnEdit(curDay, {[field]: now}, profile);
-    handleSheetChange(
-      {
-        ...activeSheet,
-        days: {
-          ...activeSheet.days,
-          [todayKey]: {...curDay, ...patch},
+  const handleQuickClockToday = useCallback(
+    (field: 'startTime' | 'finishTime') => {
+      const sheet = activeSheetRef.current;
+      if (sheet.status === 'submitted') {
+        setQuickPanel(null);
+        showToast('This week is locked. Duplicate it to edit.');
+        return;
+      }
+      tapHaptic();
+      const rawNow = getCurrentTimeHHMM();
+      const now = normalizeTimeInput(rawNow) || rawNow;
+      const curDay = sheet.days[todayKey];
+      const patch = applyDayDefaultsOnEdit(curDay, {[field]: now}, profileRef.current);
+      handleSheetChange(
+        {
+          ...sheet,
+          days: {
+            ...sheet.days,
+            [todayKey]: {...curDay, ...patch},
+          },
         },
-      },
-      `discrete:quick_${field}`
-    );
-    setQuickPanel(null);
-    showToast(
-      `${field === 'startTime' ? 'Clocked in' : 'Clocked out'} (${DAY_LABELS_ACE[todayKey]}): ${now}`
-    );
-  };
+        `discrete:quick_${field}`
+      );
+      setQuickPanel(null);
+      showToast(
+        `${field === 'startTime' ? 'Clocked in' : 'Clocked out'} (${DAY_LABELS_ACE[todayKey]}): ${now}`
+      );
+    },
+    [todayKey, handleSheetChange, showToast]
+  );
+
+  // Handle PWA home-screen shortcuts (?action=clockin, ?view=card, ?action=pdf)
+  useEffect(() => {
+    if (shortcutHandledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('action');
+    const view = params.get('view');
+    if (!action && !view) return;
+    shortcutHandledRef.current = true;
+
+    if (view === 'card') {
+      setViewMode('card');
+    } else if (view === 'paper') {
+      setViewMode('paper');
+    }
+    if (action === 'clockin') {
+      setViewMode('card');
+      setSelectedDayKey(todayKey);
+      const cur = activeSheetRef.current;
+      if (cur.status !== 'submitted' && !cur.days[todayKey]?.startTime.trim()) {
+        handleQuickClockToday('startTime');
+      }
+    } else if (action === 'pdf') {
+      setDockPanel('pdf');
+    }
+
+    params.delete('action');
+    params.delete('view');
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', cleanUrl);
+  }, [todayKey, handleQuickClockToday]);
 
   const handleQuickCopyPrevDay = () => {
     if (activeSheet.status === 'submitted') {
@@ -1255,32 +1418,70 @@ export default function App() {
     <div className="h-[100dvh] w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
       {/* Compact Slim Top Header */}
       <header className="no-print shrink-0 pt-safe px-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-        <div className="h-12 px-3 sm:px-5 max-w-[1600px] mx-auto flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setDockPanel(null);
-              setQuickPanel(null);
-            }}
-            className="flex items-center gap-2 min-w-0 cursor-pointer"
-          >
-            <img
-              src="/pwa-192x192.png"
-              alt="RS Timesheet Paper"
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded-md object-cover shrink-0"
-            />
-            <div className="min-w-0 text-left">
-              <div className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                RS Timesheet Paper
+        <div className="h-12 px-2.5 sm:px-5 max-w-[1600px] mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDockPanel(null);
+                setQuickPanel(null);
+              }}
+              className="flex items-center gap-2 min-w-0 cursor-pointer"
+            >
+              <img
+                src="/pwa-192x192.png"
+                alt="RS Timesheet Paper"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-md object-cover shrink-0"
+              />
+              <div className="min-w-0 text-left">
+                <div className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                  RS Timesheet Paper
+                </div>
+                <div className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
+                  <span className="shrink-0">
+                    Sun {formatIsoToUKDate(snapToSundayISO(activeSheet.weekCommencing))}
+                  </span>
+                  {activeSheet.employeeName && (
+                    <span className="hidden sm:inline truncate">
+                      · {activeSheet.employeeName}
+                    </span>
+                  )}
+                  {activeSheet.vehicleReg && (
+                    <span className="hidden md:inline shrink-0">· {activeSheet.vehicleReg}</span>
+                  )}
+                </div>
               </div>
-              <div className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
-                Sun {formatIsoToUKDate(snapToSundayISO(activeSheet.weekCommencing))}
-                {activeSheet.employeeName ? ` · ${activeSheet.employeeName}` : ''}
-                {activeSheet.vehicleReg ? ` · ${activeSheet.vehicleReg}` : ''}
-              </div>
+            </button>
+            <div className="flex items-center shrink-0">
+              <button
+                type="button"
+                disabled={activeSheet.status === 'submitted'}
+                onClick={() => {
+                  tapHaptic(8);
+                  handleStepActiveWeek(-7);
+                }}
+                aria-label="Previous week"
+                title="Previous week"
+                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={activeSheet.status === 'submitted'}
+                onClick={() => {
+                  tapHaptic(8);
+                  handleStepActiveWeek(7);
+                }}
+                aria-label="Next week"
+                title="Next week"
+                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-          </button>
+          </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
@@ -1441,25 +1642,33 @@ export default function App() {
               onDayCleared={(dayLabel) => showToast(`Cleared ${dayLabel}`, {undo: true})}
             />
           ) : (
-            <PaperSheetView
-              sheet={activeSheet}
-              profile={profile}
-              formView={formView}
-              zoomMode={zoomMode}
-              pinchZoom={pinchZoom}
-              onZoomModeChange={setZoomMode}
-              onPinchZoomChange={setPinchZoom}
-              onFitScaleChange={setFitScale}
-              onZoomStep={handleZoomStep}
-              onChange={handleSheetChange}
-              onDuplicate={() => handleDuplicate(activeSheet)}
-              onSaveDefaultSignature={handleSaveDefaultSignature}
-              isFullscreen={isFullscreen}
-              onFullscreenChange={setIsFullscreen}
-              previousMileageEnd={previousMileageEnd}
-              canUndo={undoStack.length > 0}
-              onUndo={handleUndo}
-            />
+            <Suspense
+              fallback={
+                <div className="h-full w-full flex items-center justify-center text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Loading paper view…
+                </div>
+              }
+            >
+              <PaperSheetView
+                sheet={activeSheet}
+                profile={profile}
+                formView={formView}
+                zoomMode={zoomMode}
+                pinchZoom={pinchZoom}
+                onZoomModeChange={setZoomMode}
+                onPinchZoomChange={setPinchZoom}
+                onFitScaleChange={setFitScale}
+                onZoomStep={handleZoomStep}
+                onChange={handleSheetChange}
+                onDuplicate={() => handleDuplicate(activeSheet)}
+                onSaveDefaultSignature={handleSaveDefaultSignature}
+                isFullscreen={isFullscreen}
+                onFullscreenChange={setIsFullscreen}
+                previousMileageEnd={previousMileageEnd}
+                canUndo={undoStack.length > 0}
+                onUndo={handleUndo}
+              />
+            </Suspense>
           )}
         </div>
       </main>
@@ -2257,17 +2466,19 @@ export default function App() {
       )}
 
       {pendingShare && (
-        <PreSubmitCheckModal
-          result={pendingShare.result}
-          actionLabel={pendingShare.action === 'whatsapp' ? 'WhatsApp' : 'Share PDF'}
-          onJumpToFix={handleJumpToCheckTarget}
-          onShareAnyway={() => {
-            const {action, scope} = pendingShare;
-            setPendingShare(null);
-            void executePdfExport(action, scope);
-          }}
-          onClose={() => setPendingShare(null)}
-        />
+        <Suspense fallback={null}>
+          <PreSubmitCheckModal
+            result={pendingShare.result}
+            actionLabel={pendingShare.action === 'whatsapp' ? 'WhatsApp' : 'Share PDF'}
+            onJumpToFix={handleJumpToCheckTarget}
+            onShareAnyway={() => {
+              const {action, scope} = pendingShare;
+              setPendingShare(null);
+              void executePdfExport(action, scope);
+            }}
+            onClose={() => setPendingShare(null)}
+          />
+        </Suspense>
       )}
 
       {showAccount && (

@@ -7,6 +7,7 @@ import {
   WeeklyTimesheet,
 } from '../types/timesheet';
 import {calculateWeeklyTotals, normalizeDurationInput} from '../utils/time';
+import {idbWriteProfile, idbWriteTimesheets} from './idbStore';
 
 const SHEETS_KEY = 'rs_timesheet_sheets_v1';
 const PROFILE_KEY = 'rs_timesheet_profile_v1';
@@ -77,7 +78,12 @@ export function saveLocalProfile(profile: DriverProfile): DriverProfile {
     language: 'en',
     updatedAt: new Date().toISOString(),
   };
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+  } catch {
+    // Fallback mirror in IndexedDB below still saves profile safely
+  }
+  void idbWriteProfile(clean);
   return clean;
 }
 
@@ -136,8 +142,28 @@ export function persistLocalTimesheets(sheets: WeeklyTimesheet[]): WeeklyTimeshe
       };
     })
     .sort((a, b) => b.weekCommencing.localeCompare(a.weekCommencing));
-  localStorage.setItem(SHEETS_KEY, JSON.stringify(normalized));
+  try {
+    localStorage.setItem(SHEETS_KEY, JSON.stringify(normalized));
+  } catch {
+    // Mirror in IndexedDB handles large archives past the 5MB localStorage cap
+  }
+  void idbWriteTimesheets(normalized);
   return normalized;
+}
+
+/**
+ * Fast debounced persistence that avoids recalculating totals for every historical week.
+ * Returns false if localStorage hit its quota (data is still safely mirrored to IndexedDB).
+ */
+export function saveTimesheetsSnapshot(sheets: WeeklyTimesheet[]): boolean {
+  let ok = true;
+  try {
+    localStorage.setItem(SHEETS_KEY, JSON.stringify(sheets));
+  } catch {
+    ok = false;
+  }
+  void idbWriteTimesheets(sheets);
+  return ok;
 }
 
 export function loadLocalTemplates(): ShiftTemplate[] {

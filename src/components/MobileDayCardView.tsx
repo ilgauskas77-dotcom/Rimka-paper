@@ -1,6 +1,7 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   ChevronDown,
   Clock,
@@ -20,6 +21,7 @@ import {
   WeeklyTimesheet,
   createEmptyDay,
 } from '../types/timesheet';
+import {tapHaptic} from '../utils/haptics';
 import {
   applyDayDefaultsOnEdit,
   applyDayMonthInputEdit,
@@ -37,6 +39,8 @@ import {
   normalizeDayMonthInput,
   normalizeDurationInput,
   normalizeTimeInput,
+  parseDurationToMinutes,
+  parseTimeToMinutes,
 } from '../utils/time';
 import {CheckTarget} from '../utils/validation';
 import {SignaturePad} from './SignaturePad';
@@ -80,6 +84,7 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
   const mileageStartRef = useRef<HTMLInputElement | null>(null);
   const mileageEndRef = useRef<HTMLInputElement | null>(null);
   const startTimeRef = useRef<HTMLInputElement | null>(null);
+  const breakTimeRef = useRef<HTMLInputElement | null>(null);
   const finishTimeRef = useRef<HTMLInputElement | null>(null);
   const signatureSectionRef = useRef<HTMLElement | null>(null);
 
@@ -123,14 +128,31 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
 
   const day = sheet.days[selectedDay];
   const prevDayKey = getPreviousDayKey(selectedDay);
-  const netMinutes = calculateNetMinutes(day);
-  const dutyMinutes = calculateDutyMinutes(day);
-  const totals = calculateWeeklyTotals(
-    sheet.days,
-    sheet.includeBreaksInTotalPoa,
-    sheet.mileageStart,
-    sheet.mileageEnd
+  const netMinutes = useMemo(() => calculateNetMinutes(day), [day]);
+  const dutyMinutes = useMemo(() => calculateDutyMinutes(day), [day]);
+  const breakMinutes = useMemo(() => parseDurationToMinutes(day.breakTaken) ?? 0, [day.breakTaken]);
+  const totals = useMemo(
+    () =>
+      calculateWeeklyTotals(
+        sheet.days,
+        sheet.includeBreaksInTotalPoa,
+        sheet.mileageStart,
+        sheet.mileageEnd
+      ),
+    [sheet.days, sheet.includeBreaksInTotalPoa, sheet.mileageStart, sheet.mileageEnd]
   );
+
+  const hgvReminder = useMemo(() => {
+    if (dutyMinutes === null) return null;
+    if (dutyMinutes > 900) return 'Check times: duty exceeds 15h';
+    if (dutyMinutes >= 540 && breakMinutes < 45) {
+      return 'HGV reminder: 45m break recommended for 9h+ duty';
+    }
+    if (dutyMinutes >= 360 && breakMinutes === 0) {
+      return 'HGV reminder: add break (30m min for 6h+ duty)';
+    }
+    return null;
+  }, [dutyMinutes, breakMinutes]);
 
   const commit = (next: WeeklyTimesheet, fieldKey?: string) => {
     const nextTotals = calculateWeeklyTotals(
@@ -183,9 +205,21 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
   };
 
   const stampNow = (field: 'startTime' | 'finishTime') => {
+    tapHaptic();
     const raw = getCurrentTimeHHMM();
     const formatted = normalizeTimeInput(raw) || raw;
     updateDay({[field]: formatted}, field);
+  };
+
+  const nudgeTime = (field: 'startTime' | 'finishTime', deltaMin: number) => {
+    if (isLocked) return;
+    tapHaptic(8);
+    const normalized = normalizeTimeInput(day[field]) || getCurrentTimeHHMM();
+    const baseMin = parseTimeToMinutes(normalized) ?? 0;
+    const wrapped = (baseMin + deltaMin + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    updateDay({[field]: `${h}:${String(m).padStart(2, '0')}`}, field);
   };
 
   const copyPrevDay = () => {
@@ -403,119 +437,191 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
           </div>
 
           {/* Shift Times */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Start Time
-                </label>
-                {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() => stampNow('startTime')}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>Now</span>
-                  </button>
-                )}
-              </div>
-              <input
-                ref={startTimeRef}
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                disabled={isLocked}
-                maxLength={FIELD_LIMITS.timeStr}
-                value={day.startTime}
-                placeholder="5:30"
-                onChange={(e) =>
-                  updateDay({startTime: applyTimeInputEdit(day.startTime, e.target.value)})
-                }
-                onBlur={() => {
-                  const norm = normalizeTimeInput(day.startTime);
-                  if (norm !== day.startTime) updateDay({startTime: norm});
-                }}
-                className={`${inputCls} font-mono tabular-nums text-base`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Break Taken
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                disabled={isLocked}
-                maxLength={FIELD_LIMITS.timeStr}
-                value={day.breakTaken}
-                placeholder="45min"
-                onChange={(e) =>
-                  updateDay({breakTaken: applyDurationInputEdit(day.breakTaken, e.target.value)})
-                }
-                onBlur={() => {
-                  const norm = normalizeDurationInput(day.breakTaken);
-                  if (norm !== day.breakTaken) updateDay({breakTaken: norm});
-                }}
-                className={`${inputCls} font-mono tabular-nums text-base`}
-              />
-              {!isLocked && (
-                <div className="flex flex-wrap items-center gap-1">
-                  {BREAK_PRESETS.map((preset) => (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Start Time
+                  </label>
+                  {!isLocked && (
                     <button
-                      key={preset}
                       type="button"
-                      onClick={() => updateDay({breakTaken: preset}, 'breakTaken')}
-                      className={`min-h-[30px] px-2 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
-                        day.breakTaken === preset
-                          ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
+                      onClick={() => stampNow('startTime')}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      {preset === '0min' ? '0' : preset.replace('min', 'm')}
+                      <Clock className="w-3 h-3" />
+                      <span>Now</span>
                     </button>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Finish Time
-                </label>
+                <input
+                  ref={startTimeRef}
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  disabled={isLocked}
+                  maxLength={FIELD_LIMITS.timeStr}
+                  value={day.startTime}
+                  placeholder="5:30"
+                  onChange={(e) => {
+                    const prevDigits = day.startTime.replace(/\D/g, '');
+                    const formatted = applyTimeInputEdit(day.startTime, e.target.value);
+                    const nextDigits = formatted.replace(/\D/g, '');
+                    updateDay({startTime: formatted});
+                    if (nextDigits.length === 4 && prevDigits.length < 4) {
+                      window.setTimeout(() => {
+                        if (!day.breakTaken.trim()) {
+                          breakTimeRef.current?.focus();
+                        } else {
+                          finishTimeRef.current?.focus();
+                        }
+                      }, 0);
+                    }
+                  }}
+                  onBlur={() => {
+                    const norm = normalizeTimeInput(day.startTime);
+                    if (norm !== day.startTime) updateDay({startTime: norm});
+                  }}
+                  className={`${inputCls} font-mono tabular-nums text-base`}
+                />
                 {!isLocked && (
-                  <button
-                    type="button"
-                    onClick={() => stampNow('finishTime')}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>Now</span>
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => nudgeTime('startTime', -15)}
+                      className="min-h-[30px] flex-1 rounded-lg text-[11px] font-mono font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      -15m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgeTime('startTime', 15)}
+                      className="min-h-[30px] flex-1 rounded-lg text-[11px] font-mono font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      +15m
+                    </button>
+                  </div>
                 )}
               </div>
-              <input
-                ref={finishTimeRef}
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                disabled={isLocked}
-                maxLength={FIELD_LIMITS.timeStr}
-                value={day.finishTime}
-                placeholder="17:30"
-                onChange={(e) =>
-                  updateDay({finishTime: applyTimeInputEdit(day.finishTime, e.target.value)})
-                }
-                onBlur={() => {
-                  const norm = normalizeTimeInput(day.finishTime);
-                  if (norm !== day.finishTime) updateDay({finishTime: norm});
-                }}
-                className={`${inputCls} font-mono tabular-nums text-base`}
-              />
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Break Taken
+                </label>
+                <input
+                  ref={breakTimeRef}
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  disabled={isLocked}
+                  maxLength={FIELD_LIMITS.timeStr}
+                  value={day.breakTaken}
+                  placeholder="45min"
+                  onChange={(e) =>
+                    updateDay({breakTaken: applyDurationInputEdit(day.breakTaken, e.target.value)})
+                  }
+                  onBlur={() => {
+                    const norm = normalizeDurationInput(day.breakTaken);
+                    if (norm !== day.breakTaken) updateDay({breakTaken: norm});
+                  }}
+                  className={`${inputCls} font-mono tabular-nums text-base`}
+                />
+                {!isLocked && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {BREAK_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          tapHaptic(8);
+                          updateDay({breakTaken: preset}, 'breakTaken');
+                        }}
+                        className={`min-h-[30px] px-2 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
+                          day.breakTaken === preset
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset === '0min' ? '0' : preset.replace('min', 'm')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Finish Time
+                  </label>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() => stampNow('finishTime')}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      <Clock className="w-3 h-3" />
+                      <span>Now</span>
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={finishTimeRef}
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  disabled={isLocked}
+                  maxLength={FIELD_LIMITS.timeStr}
+                  value={day.finishTime}
+                  placeholder="17:30"
+                  onChange={(e) => {
+                    const prevDigits = day.finishTime.replace(/\D/g, '');
+                    const formatted = applyTimeInputEdit(day.finishTime, e.target.value);
+                    const nextDigits = formatted.replace(/\D/g, '');
+                    updateDay({finishTime: formatted});
+                    if (nextDigits.length === 4 && prevDigits.length < 4) {
+                      window.setTimeout(() => {
+                        finishTimeRef.current?.blur();
+                      }, 0);
+                    }
+                  }}
+                  onBlur={() => {
+                    const norm = normalizeTimeInput(day.finishTime);
+                    if (norm !== day.finishTime) updateDay({finishTime: norm});
+                  }}
+                  className={`${inputCls} font-mono tabular-nums text-base`}
+                />
+                {!isLocked && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => nudgeTime('finishTime', -15)}
+                      className="min-h-[30px] flex-1 rounded-lg text-[11px] font-mono font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      -15m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgeTime('finishTime', 15)}
+                      className="min-h-[30px] flex-1 rounded-lg text-[11px] font-mono font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      +15m
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {hgvReminder && (
+              <div
+                role="note"
+                className="flex items-center gap-2 rounded-xl border border-amber-300/80 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-[11.5px] font-medium text-amber-900 dark:text-amber-300"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>{hgvReminder}</span>
+              </div>
+            )}
           </div>
 
           {/* Route + Recent Route Suggestions */}
@@ -563,7 +669,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => updateDay({fridgeFront: preset}, 'fridgeFront')}
+                        onClick={() => {
+                          tapHaptic(8);
+                          updateDay({fridgeFront: preset}, 'fridgeFront');
+                        }}
                         className={`min-h-[30px] px-2 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
                           day.fridgeFront === preset
                             ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
@@ -598,7 +707,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => updateDay({fridgeRear: preset}, 'fridgeRear')}
+                        onClick={() => {
+                          tapHaptic(8);
+                          updateDay({fridgeRear: preset}, 'fridgeRear');
+                        }}
                         className={`min-h-[30px] px-2 rounded-lg text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
                           day.fridgeRear === preset
                             ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
@@ -637,7 +749,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                       key={val}
                       type="button"
                       disabled={isLocked}
-                      onClick={() => updateDay({nightOutAce: active ? '' : val}, 'nightOutAce')}
+                      onClick={() => {
+                        tapHaptic(8);
+                        updateDay({nightOutAce: active ? '' : val}, 'nightOutAce');
+                      }}
                       className={`min-h-[44px] rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                         active
                           ? val === 'YES'
@@ -670,7 +785,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                       key={val}
                       type="button"
                       disabled={isLocked}
-                      onClick={() => updateDay({loadSecure: active ? '' : val}, 'loadSecure')}
+                      onClick={() => {
+                        tapHaptic(8);
+                        updateDay({loadSecure: active ? '' : val}, 'loadSecure');
+                      }}
                       className={`min-h-[44px] rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                         active
                           ? val === 'Y'
@@ -722,7 +840,10 @@ export const MobileDayCardView: React.FC<MobileDayCardViewProps> = ({
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => updateDay({poa: preset}, 'poa')}
+                        onClick={() => {
+                          tapHaptic(8);
+                          updateDay({poa: preset}, 'poa');
+                        }}
                         className={`min-h-[28px] px-1.5 rounded-lg text-[10.5px] font-mono font-semibold border transition-colors cursor-pointer ${
                           day.poa === preset
                             ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'

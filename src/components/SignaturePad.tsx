@@ -2,8 +2,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Check, Eraser, PenLine, RotateCcw, X} from 'lucide-react';
 import {ViewportModalOverlay} from './ViewportModal';
 
-const CANVAS_WIDTH = 900;
-const CANVAS_HEIGHT = 280;
+const CANVAS_WIDTH = 640;
+const CANVAS_HEIGHT = 200;
 
 type InkColor = '#1e3a5f' | '#0f172a';
 
@@ -74,7 +74,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
     const p = pressure && pressure > 0 ? Math.min(1.4, Math.max(0.65, pressure * 1.4)) : 1;
     ctx.strokeStyle = inkColor;
     ctx.fillStyle = inkColor;
-    ctx.lineWidth = 4.2 * p;
+    ctx.lineWidth = 3.0 * p;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
   };
@@ -94,7 +94,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
 
     applyStrokeStyle(ctx, e.pointerType === 'pen' ? e.pressure : undefined);
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 2.1, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
     ctx.fill();
     setHasInk(true);
   };
@@ -411,7 +411,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const p = pressure && pressure > 0 ? Math.min(1.4, Math.max(0.65, pressure * 1.4)) : 1;
     ctx.strokeStyle = inkColor;
     ctx.fillStyle = inkColor;
-    ctx.lineWidth = 4.2 * p;
+    ctx.lineWidth = 3.0 * p;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
   };
@@ -440,7 +440,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
 
     applyStrokeStyle(ctx, e.pointerType === 'pen' ? e.pressure : undefined);
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, 2.1, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
     ctx.fill();
     setHasInk(true);
   };

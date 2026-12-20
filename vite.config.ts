@@ -193,6 +193,29 @@ export default defineConfig(({command}) => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Clock In Now',
+              short_name: 'Clock In',
+              description: 'Stamp your start time for today',
+              url: '/?action=clockin',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192'}],
+            },
+            {
+              name: 'Open Day Card',
+              short_name: 'Day Card',
+              description: 'Edit today in mobile Day Card mode',
+              url: '/?view=card',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192'}],
+            },
+            {
+              name: 'Export PDF',
+              short_name: 'PDF',
+              description: 'Open PDF export & share options',
+              url: '/?action=pdf',
+              icons: [{src: '/pwa-192x192.png', sizes: '192x192'}],
+            },
+          ],
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
@@ -208,7 +231,7 @@ export default defineConfig(({command}) => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'html-shell-cache',
-                networkTimeoutSeconds: 8,
+                networkTimeoutSeconds: 2,
                 expiration: {
                   maxEntries: 5,
                   maxAgeSeconds: 60 * 60 * 24,
